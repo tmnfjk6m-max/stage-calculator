@@ -314,6 +314,7 @@ input[type=range]{width:100%;accent-color:#f2b95e}
         <input type="range" id="rangeW" min="120" max="600" step="20" value="400" />
         <p class="muted" id="geoInfo">舞台中心即定位點；衛星圖比例由地圖數學保證，免標定。</p>
         <p class="muted">長按地圖空白處約 0.4 秒再拖曳：拉出箭頭，放開即把舞台置於按點、朝向箭頭。</p>
+        <p class="muted">滑鼠移到舞台黃色邊線上，按住即可整座搬移（不改尺寸）；抓黑色方塊則改尺寸。</p>
       </div>
 
       <div class="sec">
@@ -1419,6 +1420,14 @@ function insideRect(p){
   var l=screenToLocal(p.x,p.y), b=bboxLocal();
   return l.x>=b.x && l.x<=b.x+b.w && l.y>=b.y && l.y<=b.y+b.h;
 }
+function hitStageEdge(p){              /* 只認黃色描邊那一圈，內部不算 */
+  if(!state.rect) return null;
+  var b=bboxLocal(), l=screenToLocal(p.x,p.y);
+  var tol=7/Math.max(S,1e-6);
+  if(l.x<b.x-tol || l.x>b.x+b.w+tol || l.y<b.y-tol || l.y>b.y+b.h+tol) return null;
+  var d=Math.min(Math.abs(l.x-b.x), Math.abs(l.x-b.x-b.w), Math.abs(l.y-b.y), Math.abs(l.y-b.y-b.h));
+  return d<=tol ? {d:d} : null;
+}
 function boardAt(p){
   var l=screenToLocal(p.x,p.y), bs=boardsNow();
   for(var i=0;i<bs.length;i++){
@@ -1457,6 +1466,12 @@ cv.addEventListener('pointerdown', function(e){
     drag={kind:'resize', edge:h, start:p, snap:{rect:JSON.parse(JSON.stringify(state.rect)), pos:{x:state.pos.x,y:state.pos.y}}};
     cv.setPointerCapture(e.pointerId); return;
   }
+  if(hitStageEdge(p)){                 /* 黃邊：整座搬移 */
+    pushHistory();
+    drag={kind:'move', start:p, snap:{rect:JSON.parse(JSON.stringify(state.rect)), pos:{x:state.pos.x,y:state.pos.y}}};
+    cv.style.cursor='move';
+    cv.setPointerCapture(e.pointerId); return;
+  }
   if(state.mode==='rect' && state.rect && insideRect(p) && e.altKey){
     pushHistory();
     drag={kind:'move', start:p, snap:{rect:JSON.parse(JSON.stringify(state.rect)), pos:{x:state.pos.x,y:state.pos.y}}};
@@ -1492,6 +1507,7 @@ cv.addEventListener('pointermove', function(e){
     if(ch) cur='grab';
     else if(hitGuide(p)) cur=hitGuide(p).part==='rot' ? 'crosshair' : 'move';
     else if(hitRectHandle(p)) cur='nwse-resize';
+    else if(hitStageEdge(p)) cur='move';
     else if(state.mode==='rect' && state.rect && insideRect(p)) cur='grab';
     cv.style.cursor=cur;
     return;
