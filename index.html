@@ -394,10 +394,15 @@ input[type=range]{width:100%;accent-color:#f2b95e}
           <button class="btn" id="addV" style="flex:1">＋垂直線</button>
         </div>
         <div class="row" style="margin-top:6px">
+          <button class="btn" id="addA" style="flex:1">＋斜基準線</button>
+          <input class="inp" id="angIn" type="number" step="0.5" style="width:78px" value="0">
+          <span class="pct" style="align-self:center">°</span>
+        </div>
+        <div class="row" style="margin-top:6px">
           <button class="btn" id="clearGuides" style="flex:1">清空</button>
           <span class="pct" id="guideCount" style="align-self:center">0 條</span>
         </div>
-        <p class="muted">水平線預設落舞台後緣、垂直線落中軸；拖曳微調、雙擊刪除。</p>
+        <p class="muted">水平線落舞台後緣、垂直線落中軸；斜線預設沿用舞台朝向，拖圓柄轉角（按住 Shift 免吸附 15°），輸入角度可精修；雙擊刪除。</p>
       </div>
 
       <div class="sec">
@@ -727,12 +732,13 @@ function draw(){
   ctx.clearRect(0,0,VW,VH);
   drawTiles();
   drawGrid();
-  drawGuides();
+  drawGuides(false);
   drawStage();
   drawCrowd();
   drawPeople();
   drawAim();
   drawOverlayHUD();
+  drawGuides(true);
   syncChips();
 }
 
@@ -788,27 +794,76 @@ function stageWorldBox(){
   };
 }
 
-function drawGuides(){
+function lineHitsBox(cx,cy,ca,sa,box){
+  var pts=[[box.minX,box.minY],[box.maxX,box.minY],[box.maxX,box.maxY],[box.minX,box.maxY]];
+  for(var i=0;i<4;i++){
+    var p1=pts[i], p2=pts[(i+1)%4];
+    var ex=p2[0]-p1[0], ey=p2[1]-p1[1];
+    var D=-ca*ey+ex*sa;
+    if(Math.abs(D)<1e-9) continue;
+    var wx=p1[0]-cx, wy=p1[1]-cy;
+    var u=(ca*wy-sa*wx)/D;
+    if(u>=0 && u<=1) return true;
+  }
+  return false;
+}
+function drawGuides(chrome){
   if(!state.guides.length) return;
   var wb=hasStage()? stageWorldBox() : null;
   state.guides.forEach(function(g){
-    var col='rgba(240,180,90,.85)';
-    ctx.save();
-    ctx.strokeStyle=col; ctx.lineWidth=1.4; ctx.setLineDash([7,5]);
-    var a,b;
-    if(g.dir==='h'){
+    var a,b,C,th,ca,sa,mx,my,txt;
+    if(g.dir==='a'){
+      C={x:p0.x+g.px*S, y:p0.y+g.py*S}; th=(g.ang||0)*RAD;
+      ca=Math.cos(th); sa=Math.sin(th);
+      var L=3e5;
+      a={x:C.x-ca*L, y:C.y-sa*L}; b={x:C.x+ca*L, y:C.y+sa*L};
+    } else if(g.dir==='h'){
       a={x:p0.x+(-2e5)*S, y:p0.y+g.pos*S}; b={x:p0.x+2e5*S, y:p0.y+g.pos*S};
+      C={x:(a.x+b.x)/2, y:a.y};
     } else {
       a={x:p0.x+g.pos*S, y:p0.y+(-2e5)*S}; b={x:p0.x+g.pos*S, y:p0.y+2e5*S};
+      C={x:a.x, y:(a.y+b.y)/2};
     }
-    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
-    ctx.setLineDash([]);
-    /* 把手 */
-    var mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
-    mx=Math.min(Math.max(mx,14),VW-14); my=Math.min(Math.max(my,14),VH-14);
+    if(!chrome){                       /* 第一遍：只畫線，壓在舞台之下 */
+      ctx.save();
+      ctx.strokeStyle='rgba(240,180,90,.85)'; ctx.lineWidth=1.4; ctx.setLineDash([7,5]);
+      ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+      ctx.restore();
+      return;
+    }
+    ctx.save();                        /* 第二遍：把手、旋柄、標籤，浮在最上層 */
+    if(g.dir==='a'){
+      /* 定軸點 */
+      ctx.fillStyle='#f2b95e'; ctx.beginPath(); ctx.arc(C.x,C.y,4.5,0,Math.PI*2); ctx.fill();
+      /* 旋轉柄 */
+      var K=guideRotKnob(g);
+      ctx.strokeStyle='rgba(240,180,90,.9)'; ctx.lineWidth=1.1; ctx.setLineDash([3,3]);
+      ctx.beginPath(); ctx.moveTo(C.x,C.y); ctx.lineTo(K.x,K.y); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle='rgba(10,18,28,.92)'; ctx.strokeStyle='#f2b95e'; ctx.lineWidth=1.6;
+      ctx.beginPath(); ctx.arc(K.x,K.y,6,0,Math.PI*2); ctx.fill(); ctx.stroke();
+      txt='斜基準 '+normDeg(g.ang||0).toFixed(1)+'°';
+      if(wb && lineHitsBox(C.x,C.y,ca,sa,wb)) txt+='·穿舞台';
+      ctx.font='600 11.5px "SF Mono",Menlo,monospace';
+      var tw0=ctx.measureText(txt).width;
+      var sb=null;
+      if(wb){
+        var q1=toScreen(wb.minX,wb.minY), q2=toScreen(wb.maxX,wb.maxY);
+        sb={x0:Math.min(q1.x,q2.x)-10, y0:Math.min(q1.y,q2.y)-10, x1:Math.max(q1.x,q2.x)+10, y1:Math.max(q1.y,q2.y)+10};
+      }
+      var kx=K.x+8, ky=K.y-32;
+      if(sb && kx>sb.x0-tw0 && kx<sb.x1 && ky>sb.y0 && ky<sb.y1) ky=sb.y0-26;
+      mx=Math.min(Math.max(kx,8),VW-tw0-22);
+      my=Math.min(Math.max(ky,8),VH-26);
+      ctx.textBaseline='middle'; ctx.lineJoin='round';
+      ctx.lineWidth=3.4; ctx.strokeStyle='rgba(8,14,22,.9)';
+      ctx.strokeText(txt,mx,my);
+      ctx.fillStyle='#ffd08a'; ctx.fillText(txt,mx,my);
+      ctx.restore(); return;
+    }
+    mx=Math.min(Math.max(C.x,14),VW-14); my=Math.min(Math.max(C.y,14),VH-14);
     ctx.fillStyle='#f2b95e'; ctx.beginPath(); ctx.arc(mx,my,4,0,Math.PI*2); ctx.fill();
-    /* 標籤 */
-    var txt='基準線';
+    txt='基準線';
     if(wb){
       if(g.dir==='h'){
         if(g.pos>wb.minY+1 && g.pos<wb.maxY-1) txt='穿過舞台';
@@ -1214,6 +1269,10 @@ function syncChips(){
   }
   document.getElementById('scaleInfo').textContent='Z '+zpc+'% · 1m = '+(S*100).toFixed(1)+'px';
   document.getElementById('guideCount').textContent=state.guides.length+' 條';
+  if(selGuide && state.guides.indexOf(selGuide)<0) selGuide=null;
+  if(selGuide && selGuide.dir==='a' && document.activeElement!==document.getElementById('angIn')){
+    document.getElementById('angIn').value=normDeg(selGuide.ang||0).toFixed(1);
+  }
   document.getElementById('rotVal').textContent=state.rot+'°';
   document.getElementById('crowdVal').textContent=state.crowd.n+' 人';
   document.getElementById('perRowVal').textContent=state.crowd.perRow+' 人';
@@ -1319,7 +1378,7 @@ function undo(){
 }
 
 /* ---------- 互動 ---------- */
-var drag=null, pressTimer=null;
+var drag=null, pressTimer=null, selGuide=null;
 function evPt(e){
   var r=wrapEl.getBoundingClientRect();
   return {x:e.clientX-r.left, y:e.clientY-r.top};
@@ -1334,11 +1393,25 @@ function hitRectHandle(p){
   }
   return null;
 }
+function guideRotKnob(g){
+  var C={x:p0.x+g.px*S, y:p0.y+g.py*S}, th=(g.ang||0)*RAD;
+  return {x:C.x+Math.cos(th)*110, y:C.y+Math.sin(th)*110};
+}
 function hitGuide(p){
-  for(var i=0;i<state.guides.length;i++){
-    var g=state.guides[i], sp=(g.dir==='h')? p0.y+g.pos*S : p0.x+g.pos*S;
+  for(var i=state.guides.length-1;i>=0;i--){
+    var g=state.guides[i];
+    if(g.dir==='a'){
+      var K=guideRotKnob(g);
+      if(Math.hypot(p.x-K.x,p.y-K.y)<=12) return {g:g, part:'rot'};
+      var C={x:p0.x+g.px*S, y:p0.y+g.py*S}, th=(g.ang||0)*RAD;
+      var dx=p.x-C.x, dy=p.y-C.y;
+      var dist=Math.abs(-Math.sin(th)*dx+Math.cos(th)*dy);
+      if(dist<=7) return {g:g, part:'line'};
+      continue;
+    }
+    var sp=(g.dir==='h')? p0.y+g.pos*S : p0.x+g.pos*S;
     var d=(g.dir==='h')? Math.abs(p.y-sp) : Math.abs(p.x-sp);
-    if(d<=7) return g;
+    if(d<=7) return {g:g, part:'line'};
   }
   return null;
 }
@@ -1373,8 +1446,14 @@ cv.addEventListener('pointerdown', function(e){
     drag={kind:'resize', edge:h, start:p, snap:{rect:JSON.parse(JSON.stringify(state.rect)), pos:{x:state.pos.x,y:state.pos.y}}};
     cv.setPointerCapture(e.pointerId); return;
   }
-  var g=hitGuide(p);
-  if(g){ pushHistory(); drag={kind:'guide', g:g}; cv.setPointerCapture(e.pointerId); return; }
+  var gh=hitGuide(p);
+  if(gh){
+    pushHistory();
+    selGuide=gh.g;
+    if(gh.part==='rot'){ drag={kind:'guideRot', g:gh.g}; }
+    else { drag={kind:'guide', g:gh.g, part:gh.part, lastLocal:screenToLocal(p.x,p.y)}; }
+    cv.setPointerCapture(e.pointerId); return;
+  }
   if(state.mode==='rect' && state.rect && insideRect(p) && e.altKey){
     pushHistory();
     drag={kind:'move', start:p, snap:{rect:JSON.parse(JSON.stringify(state.rect)), pos:{x:state.pos.x,y:state.pos.y}}};
@@ -1409,7 +1488,7 @@ cv.addEventListener('pointermove', function(e){
     var cur='grab';
     if(ch) cur='grab';
     else if(hitRectHandle(p)) cur='nwse-resize';
-    else if(hitGuide(p)) cur='ns-resize';
+    else if(hitGuide(p)) cur=hitGuide(p).part==='rot' ? 'crosshair' : 'move';
     else if(state.mode==='rect' && state.rect && insideRect(p)) cur='grab';
     cv.style.cursor=cur;
     return;
@@ -1451,8 +1530,23 @@ cv.addEventListener('pointermove', function(e){
     }
     return;
   }
+  if(drag.kind==='guideRot'){
+    var C0={x:p0.x+drag.g.px*S, y:p0.y+drag.g.py*S};
+    var a0=Math.atan2(p.y-C0.y, p.x-C0.x)*180/Math.PI;
+    if(!e.shiftKey){
+      var nr=Math.round(a0/15)*15;
+      if(Math.abs(a0-nr)<=4) a0=nr;
+    }
+    drag.g.ang=Math.round(normDeg(a0)*10)/10;
+    draw(); return;
+  }
   if(drag.kind==='guide'){
     var l=screenToLocal(p.x,p.y);
+    if(drag.g.dir==='a'){                 /* 斜線：拖線即整條平移 */
+      drag.g.px+=(l.x-drag.lastLocal.x);
+      drag.g.py+=(l.y-drag.lastLocal.y);
+      drag.lastLocal=l; draw(); return;
+    }
     var v=(drag.g.dir==='h')? l.y : l.x;
     if(hasStage()){
       var wb=stageWorldBox();
@@ -1535,8 +1629,8 @@ cv.addEventListener('wheel', function(e){
 
 cv.addEventListener('dblclick', function(e){
   var p=evPt(e);
-  var g=hitGuide(p);
-  if(g){ pushHistory(); state.guides=state.guides.filter(function(x){return x!==g;}); render(); return; }
+  var gh2=hitGuide(p);
+  if(gh2){ pushHistory(); state.guides=state.guides.filter(function(x){return x!==gh2.g;}); render(); return; }
   if(state.mode==='blocks'){
     var b=boardAt(p);
     if(b){ pushHistory(); b.rot=(b.rot||0)+1; render(); }
@@ -1676,7 +1770,28 @@ on('addV','click',function(){
   var x=hasStage()? (stageWorldBox().minX+stageWorldBox().maxX)/2 : 0;
   state.guides.push({id:state.uid++, dir:'v', pos:x}); render();
 });
-on('clearGuides','click',function(){ pushHistory(); state.guides=[]; render(); });
+on('addA','click',function(){
+  pushHistory();
+  var c=hasStage()? {x:(stageWorldBox().minX+stageWorldBox().maxX)/2, y:(stageWorldBox().minY+stageWorldBox().maxY)/2}
+                  : screenToLocal(VW/2,VH/2);
+  var ang=normDeg(state.rot||0);
+  var g={id:state.uid++, dir:'a', px:c.x, py:c.y, ang:ang};
+  state.guides.push(g); selGuide=g;
+  document.getElementById('angIn').value=ang.toFixed(1);
+  render();
+});
+on('angIn','change',function(){
+  var v=parseFloat(this.value);
+  if(isNaN(v)) return;
+  var g=selGuide && selGuide.dir==='a' ? selGuide : null;
+  if(!g){
+    var cands=state.guides.filter(function(x){return x.dir==='a';});
+    g=cands.length? cands[cands.length-1] : null;
+  }
+  if(!g){ toast('先加一條斜基準線'); return; }
+  pushHistory(); g.ang=Math.round(normDeg(v)*10)/10; render();
+});
+on('clearGuides','click',function(){ pushHistory(); state.guides=[]; selGuide=null; render(); });
 on('undo','click',undo);
 on('clear','click',function(){
   pushHistory(); state.rect=null; state.blocks=[]; state.sel=null; render();
