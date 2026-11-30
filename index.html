@@ -242,7 +242,7 @@ input[type=range]{width:100%;accent-color:#f2b95e}
     <div class="brand">
       <div class="logo">臺</div>
       <div>
-        <h1>舞台計算器<span>v3 · 地圖</span></h1>
+        <h1>舞台計算器<span id="verTag">… · 地圖</span></h1>
         <p>2D 俯視 · 經緯錨定 · 三層視野</p>
       </div>
     </div>
@@ -493,6 +493,13 @@ window.__boot=function(){
 if(window.__booted) return; window.__booted=true;
 
 var U=90, RAD=Math.PI/180, MERC=40075016.686, S_BASE=44/90, M_PER_DEG=MERC/360;
+/* 版本由 Git 產生：發版時以 V=n.n.n（或環境變數 APP_VER）傳入，手改只此一處 */
+var APP_VER=(typeof V!=='undefined' && V) ? V : 'v3.3.0-dev', APP_DATE='2026-12-01';
+(function(){
+  var vt=document.getElementById('verTag');
+  if(vt) vt.textContent=APP_VER+' · 地圖';
+  document.title='舞台計算器 '+APP_VER+' · 地圖錨定';
+})();
 
 var mapEl=document.getElementById('map'), wrapEl=document.getElementById('mapWrap');
 var cv=document.getElementById('ov'), ctx=cv.getContext('2d');
@@ -1923,7 +1930,7 @@ function fbCtxText(){
 }
 function fbMailUrl(){
   var t=document.getElementById('fbText').value.trim();
-  var subj='【舞台計算器 v3 建議】'+(t? t.split('\n')[0].slice(0,24) : '未填內容');
+  var subj='【舞台計算器 '+APP_VER+' 建議】'+(t? t.split('\n')[0].slice(0,24) : '未填內容');
   var body=t||'（未填寫）';
   if(document.getElementById('fbCtx').checked) body+='\n\n'+fbCtxText();
   body+='\n\n—— 由此視窗寄出（'+FB_ADDR+'）';
