@@ -412,6 +412,11 @@ input[type=range]{width:100%;accent-color:#f2b95e}
           <button class="btn" id="undo" style="flex:1">復原 ⌘Z</button>
           <button class="btn" id="clear" style="flex:1">清空舞台</button>
         </div>
+        <div class="row" style="margin-top:6px">
+          <button class="btn" id="shotStage" style="flex:1">⬇ 舞台圖</button>
+          <button class="btn" id="shotView" style="flex:1">⬇ 現況圖</button>
+        </div>
+        <p class="muted">出 PNG：舞台圖以舞台底邊與觀眾尾部的中心取景；現況圖照當前畫面。兩者皆附尺寸、預估觀眾與在台人數。</p>
       </div>
     </aside>
 
@@ -494,7 +499,7 @@ if(window.__booted) return; window.__booted=true;
 
 var U=90, RAD=Math.PI/180, MERC=40075016.686, S_BASE=44/90, M_PER_DEG=MERC/360;
 /* 版本由 Git 產生：發版時以 V=n.n.n（或環境變數 APP_VER）傳入，手改只此一處 */
-var APP_VER=(typeof V!=='undefined' && V) ? V : 'v3.2.3', APP_DATE='2026-12-01';
+var APP_VER=(typeof V!=='undefined' && V) ? V : 'v3.3.0', APP_DATE='2026-12-01';
 (function(){
   var vt=document.getElementById('verTag');
   if(vt) vt.textContent=APP_VER+' · 地圖';
@@ -953,6 +958,130 @@ function chiOf(cm){
   var v=cm/30;
   return (Math.abs(v-Math.round(v))<0.05 ? Math.round(v) : v.toFixed(1))+'尺';
 }
+
+/* ================= 出圖：舞台圖 / 現況圖 ================= */
+function exportTileUrl(z,x,y){
+  var t=TILES[state.src]||TILES.esri;
+  return t.url.replace('{z}',z).replace('{x}',x).replace('{y}',y);
+}
+async function exportTiles(o, ring, k){
+  if(!map) return;
+  var beta=(state.bearing||0)*RAD, P=bearingPivot();
+  var po=map.getPixelOrigin(), pp=map._getMapPanePos();
+  var ox=po.x-pp.x, oy=po.y-pp.y;
+  var z=map.getZoom(), zEff=Math.min(Math.floor(z), nativeZoom());
+  if((k||1)>1.5 && zEff<19) zEff+=1;      /* 放大出圖時取細一級圖磚，免糊 */
+  var ts=256*Math.pow(2, z-zEff);
+  var c=Math.cos(-beta), s=Math.sin(-beta);
+  var xs=[], ys=[];
+  [[ring.x0,ring.y0],[ring.x1,ring.y0],[ring.x1,ring.y1],[ring.x0,ring.y1]].forEach(function(q){
+    var dx=q[0]-P.x, dy=q[1]-P.y;
+    xs.push(P.x+dx*c-dy*s); ys.push(P.y+dx*s+dy*c);
+  });
+  var n=Math.pow(2,zEff);
+  var x0=Math.max(0,Math.floor((Math.min.apply(null,xs)+ox)/ts)-1);
+  var x1=Math.min(n-1,Math.floor((Math.max.apply(null,xs)+ox)/ts)+1);
+  var y0=Math.max(0,Math.floor((Math.min.apply(null,ys)+oy)/ts)-1);
+  var y1=Math.min(n-1,Math.floor((Math.max.apply(null,ys)+oy)/ts)+1);
+  var jobs=[];
+  for(var tx=x0;tx<=x1;tx++){
+    for(var ty=y0;ty<=y1;ty++){
+      jobs.push({tx:tx,ty:ty});
+      if(jobs.length>=160) break;
+    }
+    if(jobs.length>=160) break;
+  }
+  if(!jobs.length) return;
+  var imgs=await Promise.all(jobs.map(function(j){
+    return fetch(exportTileUrl(zEff,j.tx,j.ty),{mode:'cors'})
+      .then(function(r){ return r.ok? r.blob() : null; })
+      .then(function(b){ return b? createImageBitmap(b) : null; })
+      .catch(function(){ return null; });
+  }));
+  o.save();
+  o.translate(P.x,P.y); o.rotate(beta); o.translate(-P.x,-P.y);
+  jobs.forEach(function(j,i){
+    var im=imgs[i]; if(!im) return;
+    o.drawImage(im, j.tx*ts-ox, j.ty*ts-oy, ts+0.7, ts+0.7);
+    if(im.close) im.close();
+  });
+  o.restore();
+}
+function shotBar(o,W,H,barH){
+  var bb=bboxLocal(), wcm=Math.round(bb.w), dcm=Math.round(bb.h);
+  var y0=H-barH;
+  var g=o.createLinearGradient(0,y0,0,H);
+  g.addColorStop(0,'rgba(8,14,22,.82)'); g.addColorStop(1,'rgba(8,14,22,.96)');
+  o.fillStyle=g; o.fillRect(0,y0,W,barH);
+  o.fillStyle='#f2b95e'; o.fillRect(0,y0,W,Math.max(3,Math.round(W*0.0022)));
+  var pad=Math.round(W*0.028);
+  var f1=Math.round(W*0.029), f2=Math.round(W*0.0215), f3=Math.round(W*0.0135);
+  o.textBaseline='alphabetic'; o.textAlign='left';
+  o.fillStyle='#e9f0fa'; o.font='700 '+f1+'px system-ui,"PingFang TC",sans-serif';
+  o.fillText('舞台 '+wcm+' × '+dcm+' cm（'+chiOf(wcm)+' × '+chiOf(dcm)+'）· 高 '+state.height+' cm', pad, y0+barH*0.42);
+  o.fillStyle='#9fd8cf'; o.font='600 '+f2+'px system-ui,"PingFang TC",sans-serif';
+  o.fillText('預估觀眾 '+state.crowd.n+' 人', pad, y0+barH*0.78);
+  o.fillStyle='#ffd08a';
+  o.fillText('同時在台 '+state.people+' 人', pad+Math.round(W*0.30), y0+barH*0.78);
+  /* 右下角小字：比例與日期 */
+  o.textAlign='right';
+  o.fillStyle='rgba(200,215,230,.72)'; o.font='500 '+f3+'px system-ui,"PingFang TC",sans-serif';
+  var d=new Date(), ds=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  o.fillText('舞台計算器 · '+ds, W-pad, y0+barH*0.42);
+}
+async function exportShot(mode){
+  if(!hasStage()){ toast('請先建立舞台，再出圖'); return; }
+  toast('正在出圖…');
+  var bb=bboxLocal(), G=crowdGeom();
+  var minX=bb.x, maxX=bb.x+bb.w, minY=bb.y, maxY=bb.y+bb.h;
+  G.list.forEach(function(p){
+    minX=Math.min(minX,p.x-45); maxX=Math.max(maxX,p.x+45);
+    minY=Math.min(minY,p.y-45); maxY=Math.max(maxY,p.y+45);
+  });
+  var q=[[minX,minY],[maxX,minY],[maxX,maxY],[minX,maxY]].map(function(a){ return toScreen(a[0],a[1]); });
+  var bx0=Math.min.apply(null,q.map(function(p){return p.x;})), bx1=Math.max.apply(null,q.map(function(p){return p.x;}));
+  var by0=Math.min.apply(null,q.map(function(p){return p.y;})), by1=Math.max.apply(null,q.map(function(p){return p.y;}));
+  var W,H,cx,cy,k;
+  if(mode==='stage'){
+    W=1536; H=1920;                        /* 4:5 豎版，適合直接發 */
+    var barH0=Math.max(96, Math.round(H*0.135));
+    var bw=Math.max(1,(bx1-bx0)), bh=Math.max(1,(by1-by0));
+    k=Math.min((W*0.86)/bw, ((H-barH0)*0.90)/bh);
+    cx=(bx0+bx1)/2; cy=(by0+by1)/2;
+  } else {
+    W=1920; H=Math.round(W*VH/VW); k=W/VW; cx=VW/2; cy=VH/2;
+  }
+  var barH=Math.max(96, Math.round(H*0.135));
+  var cyE=(H-barH)/2;                      /* 內容區垂直中心（數據條之上） */
+  var oc=document.createElement('canvas'); oc.width=W; oc.height=H;
+  var o=oc.getContext('2d');
+  o.fillStyle='#0b1219'; o.fillRect(0,0,W,H);
+  o.setTransform(k,0,0,k, W/2-cx*k, cyE-cy*k);
+  try{ await exportTiles(o, {x0:cx-(W/2)/k, y0:cy-cyE/k, x1:cx+(W/2)/k, y1:cy+(H-cyE)/k}, k); }catch(e){}
+  var bk={ctx:ctx,VW:VW,VH:VH,S:S,p0:p0,sel:state.sel};
+  ctx=o; VW=W; VH=H; S=bk.S*k;
+  p0={x:k*(bk.p0.x-cx)+W/2, y:k*(bk.p0.y-cy)+cyE};
+  state.sel=null;
+  o.setTransform(1,0,0,1,0,0);
+  try{
+    drawGrid(); drawStage(); drawCrowd(); drawPeople(); drawGuides(false); drawGuides(true);
+  }catch(e){}
+  ctx=bk.ctx; VW=bk.VW; VH=bk.VH; S=bk.S; p0=bk.p0; state.sel=bk.sel;
+  o.setTransform(1,0,0,1,0,0);
+  shotBar(o,W,H,barH);
+  var name='舞台計算器_'+(mode==='stage'?'舞台圖':'現況圖')+'_'+Date.now()+'.png';
+  oc.toBlob(function(bl){
+    if(!bl){ toast('出圖失敗（畫布無法輸出）'); return; }
+    var a=document.createElement('a');
+    a.href=URL.createObjectURL(bl); a.download=name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 6000);
+    toast('已出圖 '+W+'×'+H);
+  }, 'image/png');
+  schedule();
+}
+on('shotStage','click',function(){ exportShot('stage'); });
+on('shotView','click',function(){ exportShot('view'); });
 
 function crowdGeom(){
   var b=bboxLocal(), face=state.face, n=state.crowd.n, pw=state.crowd.w, pitch=80, gap=90;
