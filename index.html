@@ -862,7 +862,8 @@ function drawGuides(chrome){
       ctx.restore(); return;
     }
     mx=Math.min(Math.max(C.x,14),VW-14); my=Math.min(Math.max(C.y,14),VH-14);
-    ctx.fillStyle='#f2b95e'; ctx.beginPath(); ctx.arc(mx,my,4,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#f2b95e'; ctx.strokeStyle='rgba(8,14,22,.85)'; ctx.lineWidth=1.6;
+    ctx.beginPath(); ctx.arc(mx,my,4.5,0,Math.PI*2); ctx.fill(); ctx.stroke();
     txt='基準線';
     if(wb){
       if(g.dir==='h'){
@@ -880,11 +881,10 @@ function drawGuides(chrome){
       }
     }
     ctx.font='600 11.5px "SF Mono",Menlo,monospace';
-    var tw=ctx.measureText(txt).width;
-    ctx.fillStyle='rgba(10,18,28,.85)';
-    ctx.fillRect(mx+8, my-9, tw+12, 18);
-    ctx.fillStyle='#ffd08a'; ctx.textBaseline='middle';
-    ctx.fillText(txt, mx+14, my+1);
+    ctx.textBaseline='middle'; ctx.lineJoin='round';
+    ctx.lineWidth=3.4; ctx.strokeStyle='rgba(8,14,22,.9)';
+    ctx.strokeText(txt, mx+11, my+1);
+    ctx.fillStyle='#ffd08a'; ctx.fillText(txt, mx+11, my+1);
     ctx.restore();
   });
 }
@@ -1378,7 +1378,7 @@ function undo(){
 }
 
 /* ---------- 互動 ---------- */
-var drag=null, pressTimer=null, selGuide=null;
+var drag=null, pressTimer=null, selGuide=null, downInfo=null, lastTap={t:0,x:0,y:0};
 function evPt(e){
   var r=wrapEl.getBoundingClientRect();
   return {x:e.clientX-r.left, y:e.clientY-r.top};
@@ -1431,6 +1431,8 @@ function boardAt(p){
 cv.addEventListener('pointerdown', function(e){
   if(!map) return;
   var p=evPt(e);
+  if(pressTimer){ clearTimeout(pressTimer); pressTimer=null; }
+  downInfo={x:p.x, y:p.y, t:Date.now()};
   if(hitCompass(p)){
     var ccx=VW-44, ccy=44;
     pushHistory();
@@ -1440,18 +1442,19 @@ cv.addEventListener('pointerdown', function(e){
     cv.style.cursor='grabbing';
     return;
   }
-  var h=hitRectHandle(p);
-  if(h){
-    pushHistory();
-    drag={kind:'resize', edge:h, start:p, snap:{rect:JSON.parse(JSON.stringify(state.rect)), pos:{x:state.pos.x,y:state.pos.y}}};
-    cv.setPointerCapture(e.pointerId); return;
-  }
+  /* 基準線優先於舞台把手：線常與舞台邊重合，先讓線可拖 */
   var gh=hitGuide(p);
   if(gh){
     pushHistory();
     selGuide=gh.g;
     if(gh.part==='rot'){ drag={kind:'guideRot', g:gh.g}; }
     else { drag={kind:'guide', g:gh.g, part:gh.part, lastLocal:screenToLocal(p.x,p.y)}; }
+    cv.setPointerCapture(e.pointerId); return;
+  }
+  var h=hitRectHandle(p);
+  if(h){
+    pushHistory();
+    drag={kind:'resize', edge:h, start:p, snap:{rect:JSON.parse(JSON.stringify(state.rect)), pos:{x:state.pos.x,y:state.pos.y}}};
     cv.setPointerCapture(e.pointerId); return;
   }
   if(state.mode==='rect' && state.rect && insideRect(p) && e.altKey){
@@ -1487,8 +1490,8 @@ cv.addEventListener('pointermove', function(e){
     if(ch!==compassHover){ compassHover=ch; draw(); }
     var cur='grab';
     if(ch) cur='grab';
-    else if(hitRectHandle(p)) cur='nwse-resize';
     else if(hitGuide(p)) cur=hitGuide(p).part==='rot' ? 'crosshair' : 'move';
+    else if(hitRectHandle(p)) cur='nwse-resize';
     else if(state.mode==='rect' && state.rect && insideRect(p)) cur='grab';
     cv.style.cursor=cur;
     return;
@@ -1597,7 +1600,21 @@ cv.addEventListener('pointermove', function(e){
 });
 
 cv.addEventListener('pointerup', function(e){
-  if(pressTimer) clearTimeout(pressTimer);
+  if(pressTimer){ clearTimeout(pressTimer); pressTimer=null; }
+  var pu=evPt(e);
+  /* 自管雙擊刪線：須「短按且幾乎未動」的兩次才成立，長按拖曳一律不刪 */
+  var isTap = downInfo && (Date.now()-downInfo.t)<400 && Math.hypot(pu.x-downInfo.x, pu.y-downInfo.y)<6;
+  if(isTap && drag && drag.kind==='guide'){
+    var nowT=Date.now();
+    if(nowT-lastTap.t<420 && Math.hypot(pu.x-lastTap.x, pu.y-lastTap.y)<10){
+      var victim=drag.g;
+      pushHistory();
+      state.guides=state.guides.filter(function(x){return x!==victim;});
+      if(selGuide===victim) selGuide=null;
+      drag=null; lastTap={t:0,x:0,y:0}; render(); toast('已刪除基準線'); return;
+    }
+    lastTap={t:nowT, x:pu.x, y:pu.y};
+  }
   if(drag && drag.kind==='rot'){
     if(drag.moved<3){
       var was=Math.round(drag.rot0);
@@ -1629,8 +1646,7 @@ cv.addEventListener('wheel', function(e){
 
 cv.addEventListener('dblclick', function(e){
   var p=evPt(e);
-  var gh2=hitGuide(p);
-  if(gh2){ pushHistory(); state.guides=state.guides.filter(function(x){return x!==gh2.g;}); render(); return; }
+  /* 基準線的刪除改由 pointerup 自管（見 lastTap），此處不再刪，免得長按拖曳被誤判 */
   if(state.mode==='blocks'){
     var b=boardAt(p);
     if(b){ pushHistory(); b.rot=(b.rot||0)+1; render(); }
