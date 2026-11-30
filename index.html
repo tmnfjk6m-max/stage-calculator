@@ -473,7 +473,8 @@ input[type=range]{width:100%;accent-color:#f2b95e}
       <div class="hwfoot" id="hwFoot"></div>
       <div class="fbact">
         <button class="btn" id="hwCopy">複製文字</button>
-        <button class="btn" id="hwCsv">下載 CSV</button>
+        <button class="btn" id="hwPng">下載 PNG</button>
+        <button class="btn" id="hwPdf">下載 PDF</button>
         <button class="btn" id="hwClose">關閉</button>
       </div>
     </div>
@@ -526,7 +527,7 @@ if(window.__booted) return; window.__booted=true;
 
 var U=90, RAD=Math.PI/180, MERC=40075016.686, S_BASE=44/90, M_PER_DEG=MERC/360;
 /* 版本由 Git 產生：發版時以 V=n.n.n（或環境變數 APP_VER）傳入，手改只此一處 */
-var APP_VER=(typeof V!=='undefined' && V) ? V : 'v3.4.0', APP_DATE='2026-12-01';
+var APP_VER=(typeof V!=='undefined' && V) ? V : 'v3.5.0', APP_DATE='2026-12-01';
 (function(){
   var vt=document.getElementById('verTag');
   if(vt) vt.textContent=APP_VER+' · 地圖';
@@ -2204,13 +2205,144 @@ on('hwCopy','click',function(){
     navigator.clipboard.writeText(t).then(function(){ toast('清單已複製'); }, function(){ toast('複製失敗，請手動選取', true); });
   } else { toast('此瀏覽器不支援自動複製', true); }
 });
-on('hwCsv','click',function(){
-  var blob=new Blob(['\ufeff'+hwCsvText()],{type:'text/csv;charset=utf-8'});
+/* ---------- 清單文件版（白底，供列印／傳廠商）：PNG 與 PDF 共用 ---------- */
+function hwDocCanvas(){
+  var d=hwCalc(), L=hwRows(d);
+  var W=1240, H=1754;                       /* A4 比例 1:1.414 */
+  var c=document.createElement('canvas'); c.width=W; c.height=H;
+  var x=c.getContext('2d');
+  x.fillStyle='#ffffff'; x.fillRect(0,0,W,H);
+  var M=64, CW=W-M*2;
+  /* 頁首 */
+  x.fillStyle='#0e1726'; x.fillRect(0,0,W,168);
+  x.fillStyle='#f2b95e'; x.fillRect(0,168,W,6);
+  x.fillStyle='#f4f7fb'; x.font='700 46px system-ui,"PingFang TC","Microsoft JhengHei",sans-serif';
+  x.textBaseline='alphabetic'; x.textAlign='left';
+  x.fillText('舞台硬件清單', M, 78);
+  x.fillStyle='#9fb3c8'; x.font='500 23px system-ui,"PingFang TC",sans-serif';
+  x.fillText('Stage Hardware List · 供廠商備料', M, 124);
+  var ds=new Date(), dstr=ds.getFullYear()+'-'+String(ds.getMonth()+1).padStart(2,'0')+'-'+String(ds.getDate()).padStart(2,'0');
+  x.textAlign='right'; x.fillStyle='#9fb3c8'; x.font='500 22px system-ui,sans-serif';
+  x.fillText(dstr, W-M, 78);
+  x.fillText('舞台計算器 '+APP_VER, W-M, 124);
+  x.textAlign='left';
+  /* 舞台概要 */
+  var y=232;
+  x.fillStyle='#0e1726'; x.font='700 33px system-ui,"PingFang TC",sans-serif';
+  x.fillText('舞台 '+d.wcm+' × '+d.dcm+' cm（'+chiOf(d.wcm)+' × '+chiOf(d.dcm)+'）', M, y);
+  y+=46;
+  x.font='600 27px system-ui,"PingFang TC",sans-serif'; x.fillStyle='#33465c';
+  x.fillText('高度 '+d.h+' cm　·　板 '+d.cols+'×'+d.rows+'＝'+d.boards+' 塊（單板 '+d.pw+'×'+d.ph+'cm）', M, y);
+  y+=40;
+  x.fillStyle='#4a617a'; x.font='500 25px system-ui,"PingFang TC",sans-serif';
+  x.fillText('預估觀眾 '+d.crowd+' 人　·　同時在台 '+d.people+' 人　·　工法 '+(d.lowBox?'木箱（30cm）':'H 管＋X 支架'), M, y);
+  /* 表格 */
+  y+=44;
+  var headH=52, rowPad=18;
+  x.fillStyle='#eef2f7'; x.fillRect(M,y,CW,headH);
+  x.fillStyle='#33465c'; x.font='700 24px system-ui,"PingFang TC",sans-serif';
+  x.fillText('項目', M+18, y+34);
+  x.textAlign='right'; x.fillText('數量', M+360, y+34);
+  x.textAlign='left'; x.fillText('算法與說明', M+402, y+34);
+  y+=headH;
+  function wrap(txt, maxW, font){
+    x.font=font;
+    var out=[], line='';
+    for(var i=0;i<txt.length;i++){
+      var t=line+txt[i];
+      if(x.measureText(t).width>maxW && line){ out.push(line); line=txt[i]; }
+      else line=t;
+    }
+    if(line) out.push(line);
+    return out;
+  }
+  L.forEach(function(r,idx){
+    var fNote='400 22px system-ui,"PingFang TC",sans-serif';
+    var lines=wrap(r.note, CW-402-18, fNote);
+    var rh=Math.max(64, 18+lines.length*30+rowPad);
+    if(idx%2===1){ x.fillStyle='#fafbfd'; x.fillRect(M,y,CW,rh); }
+    x.fillStyle='#0e1726'; x.font='600 27px system-ui,"PingFang TC",sans-serif';
+    x.fillText(r.k, M+18, y+40);
+    x.textAlign='right';
+    x.fillStyle=r.n? '#a8651a' : '#9aa7b5'; x.font='700 34px "SF Mono",Menlo,monospace';
+    x.fillText(String(r.n), M+360, y+42);
+    x.textAlign='left';
+    x.fillStyle='#5a6f86'; x.font=fNote;
+    lines.forEach(function(ln,i){ x.fillText(ln, M+402, y+34+i*30); });
+    y+=rh;
+    x.strokeStyle='#dde4ec'; x.lineWidth=1;
+    x.beginPath(); x.moveTo(M,y+.5); x.lineTo(M+CW,y+.5); x.stroke();
+  });
+  /* 外框 */
+  x.strokeStyle='#b9c6d3'; x.lineWidth=1.4;
+  var tableTop=232+46+40+44;
+  x.strokeRect(M, tableTop, CW, y-tableTop);
+  /* 備註 */
+  y+=44;
+  x.fillStyle='#7a8a9b'; x.font='400 22px system-ui,"PingFang TC",sans-serif';
+  var notes=[
+    d.lowBox? '30cm 場景：木箱落節點、共用角只放一個，不施作 H 管與 X 支架。'
+            : '60／90cm 場景：木箱不適用，以 H 管＋X 支架承板。',
+    '數量按正規工法計，未含耗損與備品；X 支架每跨 2 支、雞爪依節點計，廠商不得減料。',
+    '共用邊只算一次；四板交會用四爪、兩板相接與四外角用兩爪。'
+  ];
+  notes.forEach(function(t){ x.fillText(t, M, y); y+=32; });
+  /* 頁尾 */
+  x.fillStyle='#9aa7b5'; x.font='400 20px system-ui,sans-serif';
+  x.textAlign='center'; x.fillText('本清單由舞台計算器產生 · 尺寸以現場放樣為準', W/2, H-46);
+  return c;
+}
+function hwDl(blob, name){
   var a=document.createElement('a');
-  a.href=URL.createObjectURL(blob);
-  a.download='舞台硬件清單_'+Date.now()+'.csv';
+  a.href=URL.createObjectURL(blob); a.download=name;
   document.body.appendChild(a); a.click();
-  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 5000);
+}
+/* 單頁 PDF：整頁嵌入影像，免中文字型嵌入，任何閱讀器可開 */
+function hwPdfBlob(canvas){
+  var jpg=canvas.toDataURL('image/jpeg',0.93).split(',')[1];
+  var bin=atob(jpg), n=bin.length, jb=new Uint8Array(n);
+  for(var i=0;i<n;i++) jb[i]=bin.charCodeAt(i);
+  var enc=new TextEncoder();
+  var PW=595.28, PH=841.89;                    /* A4 pt */
+  var objs=[];
+  objs.push(enc.encode('<< /Type /Catalog /Pages 2 0 R >>'));
+  objs.push(enc.encode('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'));
+  objs.push(enc.encode('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+PW+' '+PH+'] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>'));
+  var cs='q\n'+PW+' 0 0 '+PH+' 0 0 cm\n/Im0 Do\nQ\n';
+  objs.push(enc.encode('<< /Length '+cs.length+' >>\nstream\n'+cs+'endstream'));
+  var imgHead=enc.encode('<< /Type /XObject /Subtype /Image /Width '+canvas.width+' /Height '+canvas.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jb.length+' >>\nstream\n');
+  var imgTail=enc.encode('\nendstream');
+  var imgObj=new Uint8Array(imgHead.length+jb.length+imgTail.length);
+  imgObj.set(imgHead,0); imgObj.set(jb,imgHead.length); imgObj.set(imgTail,imgHead.length+jb.length);
+  objs.push(imgObj);
+  objs.push(enc.encode('<< /Title (Stage Hardware List) /Creator (Stage Calculator) >>'));
+  var parts=[], offsets=[], pos=0;
+  function push(u){ parts.push(u); pos+=u.length; }
+  push(enc.encode('%PDF-1.4\n'));
+  for(var k=0;k<objs.length;k++){
+    offsets[k+1]=pos;
+    push(enc.encode((k+1)+' 0 obj\n'));
+    push(objs[k]);
+    push(enc.encode('\nendobj\n'));
+  }
+  var xref=pos, total=objs.length+1;
+  var xr='xref\n0 '+total+'\n0000000000 65535 f \n';
+  for(var m=1;m<total;m++) xr+=String(offsets[m]).padStart(10,'0')+' 00000 n \n';
+  xr+='trailer\n<< /Size '+total+' /Root 1 0 R /Info 6 0 R >>\nstartxref\n'+xref+'\n%%EOF';
+  push(enc.encode(xr));
+  return new Blob(parts,{type:'application/pdf'});
+}
+on('hwPng','click',function(){
+  if(!hasStage()){ toast('請先建立舞台'); return; }
+  hwDocCanvas().toBlob(function(b){
+    if(b){ hwDl(b,'舞台硬件清單_'+Date.now()+'.png'); toast('PNG 已下載'); }
+  },'image/png');
+});
+on('hwPdf','click',function(){
+  if(!hasStage()){ toast('請先建立舞台'); return; }
+  hwDl(hwPdfBlob(hwDocCanvas()),'舞台硬件清單_'+Date.now()+'.pdf');
+  toast('PDF 已下載');
 });
 
 function openDn(){ document.getElementById('dnMask').classList.add('show'); }function closeDn(){ document.getElementById('dnMask').classList.remove('show'); }
