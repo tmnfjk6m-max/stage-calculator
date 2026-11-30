@@ -869,18 +869,26 @@ function drawStage(){
   }
   /* 尺寸標註（舞台太小則隱） */
   if(bb.w*S<70 || bb.h*S<40) return;
+  var wcm=Math.round(bb.w), hcm=Math.round(bb.h);
   var mid=toScreen(bb.x+bb.w/2, bb.y);
   ctx.font='600 12px "SF Mono",Menlo,monospace'; ctx.textAlign='center'; ctx.textBaseline='bottom';
-  var lw=ctx.measureText(Math.round(bb.w)+'cm').width+10;
+  var t1=wcm+'cm（'+chiOf(wcm)+'）';
+  var lw=ctx.measureText(t1).width+10;
   ctx.fillStyle='rgba(10,18,28,.8)'; ctx.fillRect(mid.x-lw/2, mid.y-22, lw, 17);
-  ctx.fillStyle='#ffe3b0'; ctx.fillText(Math.round(bb.w)+'cm', mid.x, mid.y-7);
+  ctx.fillStyle='#ffe3b0'; ctx.fillText(t1, mid.x, mid.y-7);
   var mid2=toScreen(bb.x+bb.w, bb.y+bb.h/2);
   ctx.textAlign='left'; ctx.textBaseline='middle';
-  var t2=Math.round(bb.h)+'cm';
+  var t2=hcm+'cm（'+chiOf(hcm)+'）';
   var lw2=ctx.measureText(t2).width+10;
   ctx.fillStyle='rgba(10,18,28,.8)'; ctx.fillRect(mid2.x+7, mid2.y-9, lw2, 17);
   ctx.fillStyle='#ffe3b0'; ctx.fillText(t2, mid2.x+12, mid2.y+1);
   ctx.textAlign='left'; ctx.textBaseline='alphabetic';
+}
+
+/* 公分 → 台尺（1 尺 = 30cm，與頂欄「18×12 尺」同一換算） */
+function chiOf(cm){
+  var v=cm/30;
+  return (Math.abs(v-Math.round(v))<0.05 ? Math.round(v) : v.toFixed(1))+'尺';
 }
 
 function crowdGeom(){
