@@ -1,0 +1,1893 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
+<title>舞台計算器 v3 · 地圖錨定</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+:root{
+  --bg:#080d15; --panel:#111a27; --panel2:#16202f; --line:#22303f;
+  --ink:#e9f0fa; --dim:#8598b0; --gold:#f2b95e; --teal:#54d6c6; --red:#f0656f;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0; background:#070b11; color:var(--ink);
+  font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,-apple-system,sans-serif;
+  -webkit-font-smoothing:antialiased; overflow:hidden;
+}
+.app{display:flex; flex-direction:column; height:100vh}
+
+/* 成本警示 */
+.warn{
+  flex:none; padding:7px 18px; font-size:12.5px; letter-spacing:.6px; text-align:center;
+  color:#ffdca8; background:linear-gradient(90deg,rgba(240,101,111,.16),rgba(242,185,94,.14),rgba(240,101,111,.16));
+  border-bottom:1px solid rgba(242,185,94,.28);
+}
+.warn b{color:#fff0d2}
+
+header{
+  display:flex; align-items:center; gap:22px; padding:10px 18px; flex:none;
+  border-bottom:1px solid var(--line); background:rgba(10,17,26,.85); backdrop-filter:blur(8px);
+}
+.brand{display:flex; align-items:center; gap:10px; flex:none}
+.logo{width:30px;height:30px;border-radius:7px;background:linear-gradient(135deg,#f2b95e,#b3762f);
+  display:grid;place-items:center;color:#231503;font-weight:800;font-size:13px}
+.brand h1{margin:0;font-size:14.5px;letter-spacing:2px;font-weight:700}
+.brand h1 span{color:var(--gold);font-size:11px;letter-spacing:1px;margin-left:4px}
+.brand p{margin:2px 0 0;font-size:10px;color:var(--dim);letter-spacing:1px}
+
+.readout{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.ro-main{font-family:"SF Mono",ui-monospace,Menlo,monospace;font-size:23px;font-weight:700;line-height:1.15}
+.ro-main b{color:var(--gold)}
+.ro-main i{font-style:normal;font-size:10px;color:var(--dim);letter-spacing:2px;margin-right:3px;vertical-align:2px}
+.ro-main .xm{color:#4a5e75;font-weight:400;margin:0 2px}
+.ro-sub{font-size:12.5px;color:#a9bcd4;font-family:"SF Mono",ui-monospace,Menlo,monospace}
+.ro-h{display:flex;align-items:baseline;gap:6px;padding-left:12px;border-left:1px solid var(--line);font-size:12px;color:var(--dim)}
+.ro-h b{font-family:"SF Mono",ui-monospace,monospace;font-size:16px;color:var(--teal)}
+.status{margin-left:auto;font-size:11.5px;padding:5px 11px;border-radius:20px;border:1px solid var(--line);color:var(--dim);white-space:nowrap}
+.status.ok{color:#8ce8b6;border-color:rgba(84,214,198,.35);background:rgba(84,214,198,.08)}
+.status.bad{color:#ff9aa2;border-color:rgba(240,101,111,.4);background:rgba(240,101,111,.1)}
+.status.warn{color:#ffd08a;border-color:rgba(242,185,94,.35);background:rgba(242,185,94,.08)}
+
+/* chips */
+.chipsbar{flex:none;display:flex;align-items:center;gap:10px;padding:7px 18px;border-bottom:1px solid var(--line);background:#0b131d;overflow:hidden}
+.chips{display:flex;gap:7px;flex-wrap:wrap;flex:1;min-width:0}
+.chip{font-size:11px;padding:4px 9px;border-radius:6px;border:1px solid var(--line);background:#0f1926;color:#9fb3c9;white-space:nowrap}
+.chip b{color:#dce8f6;font-family:"SF Mono",ui-monospace,monospace;font-weight:600}
+.chip.warn2{color:#ffd08a;border-color:rgba(242,185,94,.4);background:rgba(242,185,94,.08)}
+.tiers{display:flex;gap:0;flex:none;border:1px solid var(--line);border-radius:7px;overflow:hidden;background:#0d1520}
+.tiers button{border:0;background:transparent;color:var(--dim);font-family:inherit;font-size:11.5px;padding:6px 11px;cursor:pointer;transition:.15s;white-space:nowrap}
+.tiers button+button{border-left:1px solid var(--line)}
+.tiers button.on{background:rgba(242,185,94,.14);color:var(--gold)}
+
+main{flex:1;display:grid;grid-template-columns:296px 1fr;min-height:0}
+
+aside{border-right:1px solid var(--line);background:rgba(15,23,34,.65);overflow-y:auto;padding:14px 14px 30px}
+aside::-webkit-scrollbar{width:8px}
+aside::-webkit-scrollbar-thumb{background:#1d2b3c;border-radius:4px}
+.sec{margin-bottom:17px}
+.sec-t{font-size:10.5px;letter-spacing:2px;color:var(--dim);margin:0 0 8px;display:flex;align-items:center;gap:7px}
+.sec-t::after{content:"";flex:1;height:1px;background:var(--line)}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:7px;background:#0d1520;padding:4px;border-radius:9px;border:1px solid var(--line)}
+.modes button{border:0;background:transparent;color:var(--dim);padding:7px 4px;border-radius:6px;font-size:12.5px;cursor:pointer;font-family:inherit}
+.modes button.on{background:var(--panel2);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.4)}
+
+.palette{display:grid;gap:7px}
+.pcard{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);
+  background:linear-gradient(160deg,#182231,#121a26);cursor:pointer;transition:.16s;user-select:none}
+.pcard:hover{border-color:rgba(242,185,94,.5)}
+.swatch{width:34px;height:34px;border-radius:5px;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.45)}
+.sw-a{background:linear-gradient(135deg,#d2a469,#ab7840)}
+.sw-b{background:linear-gradient(135deg,#bd8a45,#8f5f28)}
+.pcard .nm{font-size:12.5px;font-weight:700}
+.pcard .sp{font-size:10.5px;color:var(--dim);margin-top:2px;font-family:"SF Mono",monospace}
+
+.heights{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.heights button{padding:8px 0 7px;border-radius:8px;border:1px solid var(--line);background:#0e1723;color:var(--dim);cursor:pointer;font-family:inherit;text-align:center}
+.heights button b{display:block;font-size:14px;font-family:"SF Mono",monospace;color:var(--ink)}
+.heights button small{font-size:9px;letter-spacing:.5px}
+.heights button.on{border-color:var(--teal);background:rgba(84,214,198,.1)}
+.heights button.on b{color:var(--teal)}
+
+.presets{display:grid;gap:5px;max-height:206px;overflow:auto}
+.preset{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 9px;border-radius:7px;
+  border:1px solid var(--line);background:#0e1723;cursor:pointer;font-family:inherit;color:inherit;text-align:left}
+.preset:hover{border-color:rgba(242,185,94,.55);background:#141f2d}
+.preset .l{font-size:12px;font-weight:600;font-family:"SF Mono",monospace}
+.preset .r{font-size:10px;color:var(--dim);white-space:nowrap}
+
+.row{display:flex;gap:6px}
+.row>*{min-width:0}
+button.btn{padding:8px;border-radius:8px;border:1px solid var(--line);background:#0e1723;color:#b9cade;
+  cursor:pointer;font-family:inherit;font-size:11.5px;transition:.15s;white-space:nowrap}
+button.btn:hover{color:var(--ink);border-color:#34485f}
+button.btn.pri{border-color:rgba(242,185,94,.5);color:var(--gold);background:rgba(242,185,94,.08)}
+button.btn.on{border-color:var(--teal);color:var(--teal);background:rgba(84,214,198,.1)}
+input[type=text],input[type=number],select{
+  width:100%;padding:7px 9px;border-radius:7px;border:1px solid var(--line);background:#0b141f;color:var(--ink);
+  font-family:inherit;font-size:12px;outline:none}
+input[type=range]{width:100%;accent-color:#f2b95e}
+.muted{font-size:10.5px;color:#6f8299;line-height:1.55;margin:6px 0 0}
+.faces{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:8px}
+.faces button{padding:6px 0;border-radius:7px;border:1px solid var(--line);background:#0e1723;color:var(--dim);
+  cursor:pointer;font-family:inherit;font-size:11.5px}
+.faces button.on{border-color:var(--teal);background:rgba(84,214,198,.1);color:var(--teal)}
+.pct{font-family:"SF Mono",monospace;font-size:11.5px;color:var(--gold);float:right}
+.line{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--dim);margin:7px 0 4px}
+.rotinfo{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;color:var(--dim);margin-top:7px}
+.rotinfo b{color:var(--gold);font-family:"SF Mono",monospace}
+.rotinfo button{border:0;background:none;color:#6f8299;cursor:pointer;font-family:inherit;font-size:11px;text-decoration:underline}
+
+.mapwrap{position:relative;overflow:hidden;background:#0a1018}
+#map{position:absolute;inset:0;filter:saturate(.92) brightness(.92)}
+#ov{position:absolute;inset:0;touch-action:none;cursor:crosshair;z-index:400}
+.zoombox{position:absolute;right:16px;bottom:56px;z-index:500;display:flex;flex-direction:column;gap:6px}
+.zoombox button{width:34px;height:34px;border-radius:8px;border:1px solid #2b3d52;background:rgba(12,20,30,.9);
+  color:#dbe7f5;font-size:16px;line-height:1;cursor:pointer;font-family:inherit}
+.zoombox button:hover{border-color:rgba(242,185,94,.6);color:#f2b95e}
+.tip{position:fixed;pointer-events:none;background:#0b1420;border:1px solid #2b3d52;border-radius:6px;
+  padding:5px 9px;font-size:11.5px;color:#dbe7f5;display:none;z-index:900;white-space:nowrap;
+  box-shadow:0 6px 18px rgba(0,0,0,.5)}
+.toast{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:#13202f;border:1px solid #2b3d52;
+  color:#dbe7f5;font-size:12.5px;padding:9px 16px;border-radius:8px;opacity:0;transition:.25s;pointer-events:none;z-index:900}
+.toast.show{opacity:1}
+.toast.err{border-color:rgba(240,101,111,.55);color:#ffc3c8}
+
+.fbbtn{margin-left:auto;display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:20px;
+  border:1px solid rgba(242,185,94,.45);background:rgba(242,185,94,.10);color:#ffd08a;font-family:inherit;
+  font-size:11.5px;letter-spacing:.5px;cursor:pointer;transition:.15s;white-space:nowrap}
+.fbbtn:hover{background:rgba(242,185,94,.18);border-color:rgba(242,185,94,.7)}
+/* 頭部右側按鈕組：捐贈 + 改進建議 */
+.hdrbtns{display:flex;align-items:center;gap:8px;margin-left:auto;flex:none}
+.hdrbtns .fbbtn{margin-left:0}
+.dnbtn{display:flex;align-items:center;gap:6px;padding:6px 12px;border-radius:20px;
+  border:1px solid rgba(84,214,198,.42);background:rgba(84,214,198,.10);color:#8fe6d8;font-family:inherit;
+  font-size:11.5px;letter-spacing:.5px;cursor:pointer;transition:.15s;white-space:nowrap}
+.dnbtn:hover{background:rgba(84,214,198,.18);border-color:rgba(84,214,198,.7)}
+.dnbox .dacc{width:100%;display:flex;align-items:center;gap:9px;margin-bottom:9px;
+  background:#0b141f;border:1px solid #2b3d52;border-radius:9px;padding:9px 11px;color:#cfdae6;
+  font-family:inherit;font-size:12.5px;cursor:pointer;text-align:left;transition:.13s}
+.dnbox .dacc:hover{border-color:rgba(84,214,198,.55);background:#0d1b26}
+.dnbox .dacc b{color:#8fe6d8;font-weight:700;font-size:11px;border:1px solid rgba(84,214,198,.35);
+  border-radius:20px;padding:2px 8px;white-space:nowrap}
+.dnbox .dacc code{font-family:"SF Mono",Menlo,monospace;font-size:12.5px;color:#e9f0fa;letter-spacing:.3px}
+.dnbox .dacc span.bk{color:#8199b0;font-size:11.5px}
+.dnbox .dacc i{margin-left:auto;font-style:normal;font-size:10.5px;color:#5c7186;
+  border-left:1px solid #22334a;padding-left:9px;white-space:nowrap}
+.dnbox .dacc:hover i{color:#8fe6d8}
+.fbmask{position:fixed;inset:0;background:rgba(4,8,13,.74);display:none;place-items:center;z-index:1200}
+.fbmask.show{display:grid}
+.fbbox{width:min(520px,92vw);background:#101a27;border:1px solid #2b3d52;border-radius:14px;
+  padding:18px 18px 14px;box-shadow:0 24px 70px rgba(0,0,0,.65)}
+.fbbox h3{margin:0 0 5px;font-size:15px;letter-spacing:1px}
+.fbbox .to{font-size:11.5px;color:#8fa4bb;margin-bottom:12px}
+.fbbox .to b{color:#f2b95e;font-family:"SF Mono",Menlo,monospace}
+#fbText{width:100%;height:130px;resize:vertical;background:#0b141f;border:1px solid #2b3d52;border-radius:8px;
+  color:#e9f0fa;padding:10px;font-family:inherit;font-size:13px;line-height:1.65;outline:none}
+#fbText:focus{border-color:rgba(242,185,94,.55)}
+.fbrow{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11.5px;color:#93a7bd}
+.fbact{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+
+/* Leaflet 微調 */
+.leaflet-container{background:#0b1219;font-family:inherit}
+.leaflet-control-attribution{display:none}
+.modal{position:fixed;inset:0;background:rgba(4,8,13,.72);display:grid;place-items:center;z-index:1000}
+.modal .box{width:min(420px,90vw);background:#111a27;border:1px solid #2b3d52;border-radius:12px;padding:18px 18px 14px}
+.modal h3{margin:0 0 8px;font-size:14px;letter-spacing:1px}
+.modal p{margin:0 0 12px;font-size:12px;color:#93a7bd;line-height:1.7}
+.modal .mact{display:flex;gap:8px;justify-content:flex-end}
+
+/* ---------- 手機版 ---------- */
+#map,canvas{touch-action:none}
+#menuBtn{display:none}
+.scrim{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:55}
+@media (max-width: 860px){
+  body{overflow:hidden}
+  .warn{font-size:10.5px;padding:5px 8px;line-height:1.3}
+  header{padding:6px 8px;gap:6px;flex-wrap:wrap}
+  header h1{font-size:14px} header h1 span{font-size:10px}
+  header .brand p{display:none}
+  header .logo{width:26px;height:26px;font-size:13px;border-radius:8px}
+  .readout{font-size:11px;gap:6px}
+  .readout b{font-size:13px}
+  .fbbtn{padding:5px 8px;font-size:11px}
+  .dnbtn{padding:5px 8px;font-size:11px}
+  .dnbtn .tx{display:none}
+  .dnbtn::after{content:"捐";font-size:11px}
+  .hdrbtns{gap:5px}
+  .status{font-size:10px;padding:2px 6px}
+  .chipsbar{padding:4px 6px;gap:5px}
+  .chips{gap:4px} .chip{font-size:10px;padding:2px 6px}
+  .tiers button{font-size:10.5px;padding:3px 6px}
+  main{grid-template-columns:1fr}
+  aside{
+    position:fixed;left:0;top:0;bottom:0;z-index:60;width:min(88vw,340px);
+    background:#070d14;border-right:1px solid #223246;
+    height:100vh;height:100dvh;max-height:100dvh;
+    transform:translateX(-104%);transition:transform .22s ease;
+    box-shadow:14px 0 40px rgba(0,0,0,.6);
+    padding-top:env(safe-area-inset-top);padding-bottom:90px;overflow-y:auto;
+  }
+  body.panel-open aside{transform:none}
+  body.panel-open .scrim{display:block}
+  #menuBtn{
+    display:flex;align-items:center;justify-content:center;position:fixed;z-index:70;
+    left:12px;bottom:calc(16px + env(safe-area-inset-bottom));
+    width:52px;height:52px;border-radius:16px;font-size:22px;line-height:1;
+    background:linear-gradient(160deg,#1b2738,#0f1724);color:#f2b95e;
+    border:1px solid rgba(242,185,94,.45);box-shadow:0 6px 22px rgba(0,0,0,.5);
+  }
+  body.panel-open #menuBtn{background:#f2b95e;color:#101820}
+  .zoomctl{right:10px;bottom:calc(16px + env(safe-area-inset-bottom))}
+  .zoomctl button{width:46px;height:46px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="warn">⚠ 活動當日的任何改動都會造成<b>額外成本</b>，請提前計劃好。</div>
+
+  <header>
+    <div class="brand">
+      <div class="logo">臺</div>
+      <div>
+        <h1>舞台計算器<span>v3 · 地圖</span></h1>
+        <p>2D 俯視 · 經緯錨定 · 三層視野</p>
+      </div>
+    </div>
+    <div class="readout" id="readout"></div>
+    <div class="hdrbtns">
+      <button class="dnbtn" id="dnBtn" title="捐款支持：點擊查看帳號">♡ <span class="tx">捐款支持</span></button>
+      <button class="fbbtn" id="fbBtn">✉ 改進建議</button>
+    </div>
+    <div class="status" id="status">尚未設定</div>
+  </header>
+
+  <div class="chipsbar">
+    <div class="chips" id="chips"></div>
+    <div class="tiers">
+      <button data-tier="build" class="on">施工視野</button>
+      <button data-tier="block">街區視野</button>
+      <button data-tier="site">場地視野</button>
+    </div>
+  </div>
+
+  <main>
+    <aside>
+      <div class="sec">
+        <div class="sec-t">模式</div>
+        <div class="modes">
+          <button id="mRect" class="on">矩形舞台</button>
+          <button id="mBlock">積木拼台</button>
+        </div>
+      </div>
+
+      <div class="sec" id="paletteSec" style="display:none">
+        <div class="sec-t">板庫 · 點擊加入</div>
+        <div class="palette">
+          <div class="pcard" data-type="A"><div class="swatch sw-a"></div><div><div class="nm">A 板</div><div class="sp">90 × 180cm</div></div></div>
+          <div class="pcard" data-type="B"><div class="swatch sw-b"></div><div><div class="nm">B 板</div><div class="sp">180 × 180cm</div></div></div>
+        </div>
+        <p class="muted">拖曳移動、雙擊旋轉、選取後按 Delete 刪除。</p>
+      </div>
+
+      <div class="sec" id="presetSec">
+        <div class="sec-t">預設尺寸</div>
+        <div class="presets" id="presets"></div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-t">舞台高度</div>
+        <div class="heights" id="heights">
+          <button data-h="30">30<b>cm</b><small>低台</small></button>
+          <button data-h="60" class="on">60<b>cm</b><small>標準</small></button>
+          <button data-h="90">90<b>cm</b><small>高台</small></button>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-t">地圖定位</div>
+        <select id="srcSel">
+          <option value="esri">Esri 正射影像（全球）</option>
+          <option value="nlsc">NLSC 正射（台灣，精度最佳）</option>
+          <option value="osm">OpenStreetMap 街道圖</option>
+        </select>
+        <div class="row" style="margin-top:6px">
+          <input type="text" id="geoQuery" placeholder="地址 / 22.6697,120.3024 / 地圖連結" />
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button class="btn pri" id="geoGo" style="flex:1">定位</button>
+          <button class="btn" id="geoMe" style="flex:none">我的位置</button>
+        </div>
+        <div class="line" style="margin-top:9px"><span>場地視野範圍</span><span class="pct" id="rangeVal">400×260m</span></div>
+        <input type="range" id="rangeW" min="120" max="600" step="20" value="400" />
+        <p class="muted" id="geoInfo">舞台中心即定位點；衛星圖比例由地圖數學保證，免標定。</p>
+        <p class="muted">長按地圖空白處約 0.4 秒再拖曳：拉出箭頭，放開即把舞台置於按點、朝向箭頭。</p>
+      </div>
+
+      <div class="sec">
+        <div class="sec-t">視野與比例</div>
+        <div class="row">
+          <button class="btn" id="fitStage" style="flex:1">fit 舞台</button>
+          <button class="btn" id="fitSite" style="flex:1">fit 場地</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button class="btn pri" id="centerStage" style="flex:1">舞台回到地圖中心</button>
+        </div>
+        <p class="muted" id="scaleInfo">Z 100% · 1m = 48.9px</p>
+        <p class="muted">滾輪縮放以游標為錨；快捷鍵 1／2／3 切三層視野。</p>
+      </div>
+
+      <div class="sec">
+        <div class="sec-t">觀眾</div>
+        <div class="faces" id="faces">
+          <button data-face="top">上方</button>
+          <button data-face="right">右方</button>
+          <button data-face="bottom" class="on">下方</button>
+          <button data-face="left">左方</button>
+        </div>
+        <div class="line"><span>人數</span><span class="pct" id="crowdVal">100 人</span></div>
+        <input type="range" id="crowdRange" min="0" max="1000" step="100" value="100" />
+        <div class="line"><span>每排人數</span><span class="pct" id="perRowVal">7 人</span></div>
+        <input type="range" id="perRowRange" min="2" max="40" step="1" value="7" />
+        <div class="line"><span>單人寬度</span><span class="pct" id="crowdWVal">70cm</span></div>
+        <input type="range" id="crowdWRange" min="60" max="90" step="10" value="70" />
+        <p class="muted" id="crowdInfo">—</p>
+      </div>
+
+      <div class="sec">
+        <div class="sec-t">台上人員</div>
+        <div class="line"><span>人數</span><span class="pct" id="stageVal">0 人</span></div>
+        <input type="range" id="stageRange" min="0" max="30" step="1" value="0" />
+        <div class="faces" id="prows" style="margin:8px 0 0;grid-template-columns:repeat(3,1fr)">
+          <button data-prow="front">前排</button>
+          <button data-prow="mid" class="on">中排</button>
+          <button data-prow="back">後排</button>
+        </div>
+        <div class="line"><span>單人寬度</span><span class="pct" id="peopleWVal">70cm</span></div>
+        <input type="range" id="peopleWRange" min="70" max="90" step="10" value="70" />
+        <div class="faces" id="palign" style="margin:8px 0 0;grid-template-columns:repeat(3,1fr)">
+          <button data-align="left">靠左</button>
+          <button data-align="center" class="on">置中</button>
+          <button data-align="right">靠右</button>
+        </div>
+        <p class="muted" id="peopleInfo">—</p>
+      </div>
+
+      <div class="sec">
+        <div class="sec-t">舞台旋轉</div>
+        <div class="row" style="flex-wrap:wrap">
+          <button class="btn" data-rot="-15">−15°</button>
+          <button class="btn" data-rot="-1">−1°</button>
+          <button class="btn" data-rot="1">＋1°</button>
+          <button class="btn" data-rot="15">＋15°</button>
+        </div>
+        <div class="rotinfo"><span>目前 <b id="rotVal">0°</b></span><button id="rotReset">歸零</button></div>
+      </div>
+
+      <div class="sec">
+        <div class="sec-t">自訂底圖（離線備援）</div>
+        <div class="row">
+          <button class="btn" id="imgUp" style="flex:1">上傳圖片</button>
+          <button class="btn" id="imgDel">移除</button>
+        </div>
+        <div class="line" style="margin-top:7px"><span>圖寬</span><span class="pct" id="imgWVal">200 m</span></div>
+        <input type="range" id="imgW" min="20" max="800" step="10" value="200" />
+        <p class="muted">置於舞台中心、正北向；僅作參考襯底。</p>
+      </div>
+
+      <div class="sec">
+        <div class="sec-t">基準線</div>
+        <div class="row">
+          <button class="btn" id="addH" style="flex:1">＋水平線</button>
+          <button class="btn" id="addV" style="flex:1">＋垂直線</button>
+        </div>
+        <div class="row" style="margin-top:6px">
+          <button class="btn" id="clearGuides" style="flex:1">清空</button>
+          <span class="pct" id="guideCount" style="align-self:center">0 條</span>
+        </div>
+        <p class="muted">水平線預設落舞台後緣、垂直線落中軸；拖曳微調、雙擊刪除。</p>
+      </div>
+
+      <div class="sec">
+        <div class="sec-t">工具</div>
+        <div class="row">
+          <button class="btn" id="undo" style="flex:1">復原 ⌘Z</button>
+          <button class="btn" id="clear" style="flex:1">清空舞台</button>
+        </div>
+      </div>
+    </aside>
+
+    <section class="mapwrap" id="mapWrap">
+      <div id="map"></div>
+      <canvas id="ov"></canvas>
+      <div class="zoombox"><button id="zIn" title="放大">＋</button><button id="zOut" title="縮小">−</button></div>
+      <div class="tip" id="tip"></div>
+      <div class="toast" id="toast"></div>
+    </section>
+  </main>
+
+  <div class="fbmask" id="dnMask">
+    <div class="fbbox dnbox">
+      <h3>捐款支持</h3>
+      <div class="to">感謝支持，款項用於地圖圖磚與持續維護</div>
+      <button class="dacc" data-copy="013120506212061" title="點擊複製帳號">
+        <b>台灣</b><span class="bk">國泰世華銀行(013)</span><code>013-120506212061</code><i>複製</i>
+      </button>
+      <button class="dacc" data-copy="6222034100010741819" title="點擊複製卡號">
+        <b>大陸</b><span class="bk">中國工商銀行</span><code>6222 0341 0001 0741 819</code><i>複製</i>
+      </button>
+      <div class="fbrow" style="margin-top:2px;color:#6f8299">點任一列即複製帳號；轉帳前請自行核對帳號。</div>
+      <div class="fbact"><button class="btn" id="dnClose">關閉</button></div>
+    </div>
+  </div>
+
+  <div class="fbmask" id="fbMask">
+    <div class="fbbox">
+      <h3>改進建議</h3>
+      <div class="to">收件：飛書信箱 <b id="fbAddr">tmnfjk6m@icloud.com</b></div>
+      <textarea id="fbText" placeholder="哪一步不順、哪裡看不清楚、想要什麼功能…（⌘/Ctrl + Enter 寄出）"></textarea>
+      <label class="fbrow"><input type="checkbox" id="fbCtx" checked> 附上當前舞台資料（尺寸、座標、視野、人數），方便排查</label>
+      <div class="fbrow" style="margin-top:8px;color:#6f8299">若本機未設定郵件客戶端，按「複製內容」貼到飛書郵箱即可。</div>
+      <div class="fbact">
+        <button class="btn" id="fbClose">關閉</button>
+        <button class="btn" id="fbCopy">複製內容</button>
+        <button class="btn pri" id="fbSend">以飛書郵箱寄出</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="imgFile" accept="image/*" hidden />
+<button id="menuBtn" title="設定">☰</button>
+<div class="scrim" id="scrim"></div>
+
+<script>
+/* ---------- Leaflet 載入（雙 CDN 容錯） ---------- */
+(function(){
+  var urls=[
+    'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
+    'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js'
+  ];
+  var i=0;
+  function next(){
+    if(i>=urls.length){ window.__leafletFail=true; if(window.__boot) window.__boot(); return; }
+    var s=document.createElement('script');
+    s.src=urls[i++];
+    s.onload=function(){ if(window.__boot) window.__boot(); };
+    s.onerror=next;
+    document.head.appendChild(s);
+  }
+  next();
+})();
+</script>
+
+<script>
+window.__boot=function(){
+'use strict';
+if(window.__booted) return; window.__booted=true;
+
+var U=90, RAD=Math.PI/180, MERC=40075016.686, S_BASE=44/90, M_PER_DEG=MERC/360;
+
+var mapEl=document.getElementById('map'), wrapEl=document.getElementById('mapWrap');
+var cv=document.getElementById('ov'), ctx=cv.getContext('2d');
+var tipEl=document.getElementById('tip'), toastEl=document.getElementById('toast');
+var VW=0, VH=0, DPR=1, S=S_BASE, p0={x:0,y:0};
+var map=null, baseLayer=null, imgLayer=null, imgObj=null;
+var lastChips='', rafId=0;
+
+var state={
+  mode:'rect',
+  rect:null,
+  blocks:[],
+  height:60,
+  rot:0,
+  face:'bottom',
+  crowd:{n:100, perRow:20, w:70},
+  people:0,
+  peopleRow:'mid',
+  peopleW:70,
+  peopleAlign:'center',
+  guides:[],
+  sel:null,
+  uid:1,
+  pos:{x:0,y:0},
+  geo:{lat:22.6697, lng:120.3024},
+  rangeW:400,
+  src:'esri',
+  bearing:0,
+  history:[]
+};
+
+var TILES={
+  esri:{url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+        attr:'Esri · Maxar · Earthstar Geographics', native:19},
+  nlsc:{url:'https://wmts.nlsc.gov.tw/wmts/PHOTO2/default/GoogleMapsCompatible/{z}/{y}/{x}',
+        attr:'內政部國土測繪中心 NLSC 正射影像', native:19},
+  osm:{url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+        attr:'© OpenStreetMap contributors', native:19}
+};
+
+/* ---------- 幾何：板 ---------- */
+function dim(b){
+  if(b.t==='A') return (b.rot%2)? {w:2,h:1} : {w:1,h:2};
+  return {w:2,h:2};
+}
+function cellsOf(b){
+  var d=dim(b), out=[], i, j;
+  for(i=0;i<d.w;i++) for(j=0;j<d.h;j++) out.push((b.x+i)+','+(b.y+j));
+  return out;
+}
+function layoutRect(r){
+  if(!r) return null;
+  if((r.cols*r.rows)%2!==0) return null;
+  var out=[], x, y, ec=r.cols-(r.cols%2), er=r.rows-(r.rows%2);
+  for(y=0;y<er;y+=2) for(x=0;x<ec;x+=2) out.push({t:'B', x:r.x+x, y:r.y+y, rot:0});
+  if(r.cols%2===1 && r.rows%2===0){
+    var cx=r.x+r.cols-1;
+    for(y=0;y<r.rows;y+=2) out.push({t:'A', x:cx, y:r.y+y, rot:0});
+  } else if(r.rows%2===1 && r.cols%2===0){
+    var cy=r.y+r.rows-1;
+    for(x=0;x<r.cols;x+=2) out.push({t:'A', x:r.x+x, y:cy, rot:1});
+  }
+  return out;
+}
+function boardsNow(){
+  if(state.mode==='rect') return (state.rect? (layoutRect(state.rect)||[]) : []);
+  return state.blocks;
+}
+function computeStats(bs){
+  if(!bs.length) return {empty:true};
+  var m=new Map(), dup=new Set(), i, k;
+  for(i=0;i<bs.length;i++){
+    var cs=cellsOf(bs[i]);
+    for(k=0;k<cs.length;k++){ if(m.has(cs[k])) dup.add(cs[k]); else m.set(cs[k], bs[i]); }
+  }
+  var minX=1e9,minY=1e9,maxX=-1e9,maxY=-1e9;
+  m.forEach(function(_,key){
+    var p=key.split(','), x=+p[0], y=+p[1];
+    if(x<minX)minX=x; if(x>maxX)maxX=x; if(y<minY)minY=y; if(y>maxY)maxY=y;
+  });
+  var cols=maxX-minX+1, rows=maxY-minY+1, holes=0;
+  for(var x=minX;x<=maxX;x++) for(var y=minY;y<=maxY;y++) if(!m.has(x+','+y)) holes++;
+  var a=0,b=0;
+  for(i=0;i<bs.length;i++){ if(bs[i].t==='A') a++; else b++; }
+  var W=cols*U, D=rows*U;
+  return {empty:false,minX:minX,minY:minY,maxX:maxX,maxY:maxY,cols:cols,rows:rows,
+    holes:holes,dup:dup.size,W:W,D:D,area:W*D/10000,countA:a,countB:b,total:bs.length,
+    complete:(holes===0 && dup.size===0)};
+}
+function bboxLocal(){
+  if(state.mode==='rect' && state.rect){
+    var r=state.rect; return {x:r.x*U, y:r.y*U, w:r.cols*U, h:r.rows*U};
+  }
+  if(state.mode==='blocks' && state.blocks.length){
+    var st=computeStats(state.blocks);
+    if(!st.empty) return {x:st.minX*U, y:st.minY*U, w:st.cols*U, h:st.rows*U};
+  }
+  return {x:-270,y:-180,w:540,h:360};
+}
+function hasStage(){
+  return (state.mode==='rect' && !!state.rect) || (state.mode==='blocks' && state.blocks.length>0);
+}
+function pivotLocal(){          /* 旋轉軸：矩形取中心，積木取原點 */
+  if(state.mode==='rect' && state.rect){
+    var r=state.rect;
+    return {x:(r.x+r.cols/2)*U, y:(r.y+r.rows/2)*U};
+  }
+  return {x:0,y:0};
+}
+
+/* ---------- 投影：cm ⇄ 螢幕 ---------- */
+function pxPerCm(){
+  if(!map) return S_BASE;
+  var z=map.getZoom(), lat=map.getCenter().lat*RAD;
+  return (256*Math.pow(2,z))/(MERC*Math.cos(lat))/100;
+}
+function toScreen(lx,ly){
+  var C=pivotLocal(), t=state.rot*RAD, c=Math.cos(t), s=Math.sin(t);
+  var dx=lx-C.x, dy=ly-C.y;
+  var wx=state.pos.x + dx*c - dy*s;
+  var wy=state.pos.y + dx*s + dy*c;
+  return {x:p0.x + wx*S, y:p0.y + wy*S};
+}
+function screenToLocal(px,py){
+  var C=pivotLocal(), t=state.rot*RAD, c=Math.cos(t), s=Math.sin(t);
+  var wx=(px-p0.x)/S, wy=(py-p0.y)/S;
+  var dx=wx-state.pos.x, dy=wy-state.pos.y;
+  return {x:C.x + dx*c + dy*s, y:C.y - dx*s + dy*c};
+}
+function localToWorld(lx,ly){
+  var C=pivotLocal(), t=state.rot*RAD, c=Math.cos(t), s=Math.sin(t);
+  var dx=lx-C.x, dy=ly-C.y;
+  return {x:state.pos.x + dx*c - dy*s, y:state.pos.y + dx*s + dy*c};
+}
+function cmToLL(x,y){
+  var lat=state.geo.lat, lng=state.geo.lng;
+  return [lat - (y/100)/M_PER_DEG, lng + (x/100)/(M_PER_DEG*Math.cos(lat*RAD))];
+}
+
+/* ---------- 地圖 ---------- */
+function initMap(){
+  if(!window.L){ document.getElementById('status').textContent='地圖載入失敗（離線）'; return; }
+  map=L.map('map',{
+    zoomSnap:0, zoomDelta:0.5, wheelPxPerZoomLevel:140,
+    attributionControl:false, zoomControl:false, minZoom:3, maxZoom:24,
+    doubleClickZoom:false, boxZoom:false, worldCopyJump:false
+  }).setView([state.geo.lat, state.geo.lng], 18);
+  map.dragging.disable();
+  setSource(state.src);
+  map.on('move zoom viewreset resize', schedule);
+  map.on('zoomend', syncTierButtons);
+}
+function setSource(key){
+  state.src=key;
+  tileCache={};                 /* 底圖改由本工具自繪，可整層旋轉 */
+  if(!map) return;
+  if(baseLayer){ map.removeLayer(baseLayer); baseLayer=null; }
+  syncChips(); schedule();
+}
+
+/* ---------- 繪製 ---------- */
+function resizeCanvas(){
+  var r=wrapEl.getBoundingClientRect();
+  DPR=Math.min(window.devicePixelRatio||1,2);
+  VW=r.width; VH=r.height;
+  cv.width=Math.max(1,Math.round(VW*DPR));
+  cv.height=Math.max(1,Math.round(VH*DPR));
+  cv.style.width=VW+'px'; cv.style.height=VH+'px';
+}
+var tileCache={};
+function nativeZoom(){ var t=TILES[state.src]||TILES.esri; return t.native||19; }
+function bearingPivot(){
+  if(hasStage()){ var b=bboxLocal(); return toScreen(b.x+b.w/2, b.y+b.h/2); }
+  return {x:VW/2, y:VH/2};
+}
+function getTile(z,x,y){
+  var key=z+'/'+x+'/'+y, rec=tileCache[key];
+  if(rec) return (rec.img.complete && rec.img.naturalWidth)? rec.img : null;
+  var t=TILES[state.src]||TILES.esri;
+  var img=new Image();
+  img.onload=function(){ schedule(); };
+  img.onerror=function(){ if(tileCache[key]) tileCache[key].bad=true; };
+  img.src=t.url.replace('{z}',z).replace('{x}',x).replace('{y}',y);
+  tileCache[key]={img:img};
+  var ks=Object.keys(tileCache);
+  if(ks.length>700) delete tileCache[ks[0]];
+  return null;
+}
+function drawTiles(){                  /* 以 bearing 為軸旋轉整層底圖 */
+  if(!map) return;
+  var beta=(state.bearing||0)*RAD, P=bearingPivot();
+  /* 圖磚定位須用「container 座標」：pixelOrigin 只隨縮放/重設改變，平移只改 pane 位移。
+     Leaflet 平移時 _pixelOrigin 不變，故須扣除 pane 位移，否則底圖不隨平移移動。 */
+  var po=map.getPixelOrigin(), pp=map._getMapPanePos();
+  var ox=po.x-pp.x, oy=po.y-pp.y;
+  var z=map.getZoom(), zEff=Math.min(Math.floor(z), nativeZoom());
+  var ts=256*Math.pow(2, z-zEff);
+  var c=Math.cos(-beta), s=Math.sin(-beta);
+  var minX=1e18,maxX=-1e18,minY=1e18,maxY=-1e18;
+  [[0,0],[VW,0],[VW,VH],[0,VH]].forEach(function(q){
+    var dx=q[0]-P.x, dy=q[1]-P.y;
+    var ux=P.x+dx*c-dy*s, uy=P.y+dx*s+dy*c;
+    if(ux<minX)minX=ux; if(ux>maxX)maxX=ux;
+    if(uy<minY)minY=uy; if(uy>maxY)maxY=uy;
+  });
+  var x0=Math.floor((minX+ox)/ts)-1, x1=Math.floor((maxX+ox)/ts)+1;
+  var y0=Math.floor((minY+oy)/ts)-1, y1=Math.floor((maxY+oy)/ts)+1;
+  var n=Math.pow(2,zEff);
+  if((x1-x0+1)*(y1-y0+1)>460) return;
+  ctx.imageSmoothingEnabled=true;
+  ctx.save();
+  ctx.translate(P.x,P.y); ctx.rotate(beta); ctx.translate(-P.x,-P.y);
+  for(var x=x0;x<=x1;x++){
+    for(var y=y0;y<=y1;y++){
+      var img=getTile(zEff, ((x%n)+n)%n, ((y%n)+n)%n);
+      if(img) ctx.drawImage(img, Math.round(x*ts-ox), Math.round(y*ts-oy), Math.ceil(ts)+1, Math.ceil(ts)+1);
+    }
+  }
+  ctx.restore();
+}
+
+window.__tileInfo=function(){
+  var ks=Object.keys(tileCache), ok=0, bad=0, pend=0;
+  ks.forEach(function(k){ var r=tileCache[k]; if(r.bad) bad++; else if(r.img.complete&&r.img.naturalWidth) ok++; else pend++; });
+  return {total:ks.length, ok:ok, bad:bad, pend:pend, keys:ks.slice(0,6)};
+};
+
+function schedule(){
+  if(rafId) return;
+  rafId=requestAnimationFrame(function(){ rafId=0; draw(); });
+}
+function draw(){
+  if(!map) return;
+  S=pxPerCm();
+  var pt=map.latLngToContainerPoint([state.geo.lat,state.geo.lng]);
+  p0={x:pt.x,y:pt.y};
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.clearRect(0,0,VW,VH);
+  drawTiles();
+  drawGrid();
+  drawGuides();
+  drawStage();
+  drawCrowd();
+  drawPeople();
+  drawAim();
+  drawOverlayHUD();
+  syncChips();
+}
+
+function drawGrid(){
+  var step=0, coarse=900;
+  if(U*S>=6) step=U;
+  else if(coarse*S>=14) step=coarse;
+  if(!step) return;
+  var bb=bboxLocal(), C={x:bb.x+bb.w/2, y:bb.y+bb.h/2};
+  var corners=[[0,0],[VW,0],[VW,VH],[0,VH]].map(function(p){
+    return screenToLocal(p[0],p[1]);
+  });
+  var minX=1e12,maxX=-1e12,minY=1e12,maxY=-1e12;
+  corners.forEach(function(p){ minX=Math.min(minX,p.x);maxX=Math.max(maxX,p.x);minY=Math.min(minY,p.y);maxY=Math.max(maxY,p.y); });
+  var nX=Math.ceil((maxX-minX)/step), nY=Math.ceil((maxY-minY)/step);
+  if(nX>420||nY>420) return;
+  var x0=Math.ceil(minX/step)*step, y0=Math.ceil(minY/step)*step;
+  ctx.lineWidth=1;
+  for(var x=x0;x<=maxX;x+=step){
+    var isCoarse=Math.round(x/coarse)*coarse===x || (step===coarse);
+    var a=toScreen(x,minY), b=toScreen(x,maxY);
+    ctx.strokeStyle=isCoarse?'rgba(150,200,255,.20)':'rgba(160,190,220,.09)';
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+  }
+  for(var y=y0;y<=maxY;y+=step){
+    var a2=toScreen(minX,y), b2=toScreen(maxX,y);
+    ctx.strokeStyle='rgba(160,190,220,.09)';
+    ctx.beginPath(); ctx.moveTo(a2.x,a2.y); ctx.lineTo(b2.x,b2.y); ctx.stroke();
+  }
+  /* 粗線 9m 強調 */
+  if(step===U){
+    for(var x2=Math.ceil(minX/coarse)*coarse;x2<=maxX;x2+=coarse){
+      var p1=toScreen(x2,minY), p2=toScreen(x2,maxY);
+      ctx.strokeStyle='rgba(150,200,255,.22)'; ctx.beginPath(); ctx.moveTo(p1.x,p1.y); ctx.lineTo(p2.x,p2.y); ctx.stroke();
+    }
+    for(var y2=Math.ceil(minY/coarse)*coarse;y2<=maxY;y2+=coarse){
+      var q1=toScreen(minX,y2), q2=toScreen(maxX,y2);
+      ctx.strokeStyle='rgba(150,200,255,.22)'; ctx.beginPath(); ctx.moveTo(q1.x,q1.y); ctx.lineTo(q2.x,q2.y); ctx.stroke();
+    }
+  }
+}
+
+function stageWorldBox(){
+  var b=bboxLocal();
+  var pts=[[b.x,b.y],[b.x+b.w,b.y],[b.x+b.w,b.y+b.h],[b.x,b.y+b.h]].map(function(p){
+    return localToWorld(p[0],p[1]);
+  });
+  return {
+    minX:Math.min.apply(null,pts.map(function(p){return p.x;})),
+    maxX:Math.max.apply(null,pts.map(function(p){return p.x;})),
+    minY:Math.min.apply(null,pts.map(function(p){return p.y;})),
+    maxY:Math.max.apply(null,pts.map(function(p){return p.y;}))
+  };
+}
+
+function drawGuides(){
+  if(!state.guides.length) return;
+  var wb=hasStage()? stageWorldBox() : null;
+  state.guides.forEach(function(g){
+    var col='rgba(240,180,90,.85)';
+    ctx.save();
+    ctx.strokeStyle=col; ctx.lineWidth=1.4; ctx.setLineDash([7,5]);
+    var a,b;
+    if(g.dir==='h'){
+      a={x:p0.x+(-2e5)*S, y:p0.y+g.pos*S}; b={x:p0.x+2e5*S, y:p0.y+g.pos*S};
+    } else {
+      a={x:p0.x+g.pos*S, y:p0.y+(-2e5)*S}; b={x:p0.x+g.pos*S, y:p0.y+2e5*S};
+    }
+    ctx.beginPath(); ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y); ctx.stroke();
+    ctx.setLineDash([]);
+    /* 把手 */
+    var mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
+    mx=Math.min(Math.max(mx,14),VW-14); my=Math.min(Math.max(my,14),VH-14);
+    ctx.fillStyle='#f2b95e'; ctx.beginPath(); ctx.arc(mx,my,4,0,Math.PI*2); ctx.fill();
+    /* 標籤 */
+    var txt='基準線';
+    if(wb){
+      if(g.dir==='h'){
+        if(g.pos>wb.minY+1 && g.pos<wb.maxY-1) txt='穿過舞台';
+        else {
+          var d1=Math.abs(g.pos-wb.minY)/100, d2=Math.abs(g.pos-wb.maxY)/100;
+          txt = (g.pos<=wb.minY ? '距北緣 '+d1.toFixed(2)+'m' : '距南緣 '+d2.toFixed(2)+'m');
+        }
+      } else {
+        if(g.pos>wb.minX+1 && g.pos<wb.maxX-1) txt='穿過舞台';
+        else {
+          var e1=Math.abs(g.pos-wb.minX)/100, e2=Math.abs(g.pos-wb.maxX)/100;
+          txt = (g.pos<=wb.minX ? '距西緣 '+e1.toFixed(2)+'m' : '距東緣 '+e2.toFixed(2)+'m');
+        }
+      }
+    }
+    ctx.font='600 11.5px "SF Mono",Menlo,monospace';
+    var tw=ctx.measureText(txt).width;
+    ctx.fillStyle='rgba(10,18,28,.85)';
+    ctx.fillRect(mx+8, my-9, tw+12, 18);
+    ctx.fillStyle='#ffd08a'; ctx.textBaseline='middle';
+    ctx.fillText(txt, mx+14, my+1);
+    ctx.restore();
+  });
+}
+
+var HANDLES=[['nw',0,0],['n',0.5,0],['ne',1,0],['w',0,0.5],['e',1,0.5],['sw',0,1],['s',0.5,1],['se',1,1]];
+
+function drawStage(){
+  var bs=boardsNow();
+  if(!bs.length) return;
+  var sinv=1/Math.max(S,1e-6);
+  bs.forEach(function(b){
+    var d=dim(b), x=b.x*U, y=b.y*U, w=d.w*U, h=d.h*U;
+    var q=[toScreen(x,y),toScreen(x+w,y),toScreen(x+w,y+h),toScreen(x,y+h)];
+    ctx.beginPath(); ctx.moveTo(q[0].x,q[0].y);
+    for(var i=1;i<4;i++) ctx.lineTo(q[i].x,q[i].y);
+    ctx.closePath();
+    ctx.fillStyle = b.t==='A' ? 'rgba(242,185,94,.14)' : 'rgba(242,185,94,.20)';
+    ctx.fill();
+    ctx.strokeStyle='rgba(242,185,94,.55)'; ctx.lineWidth=1; ctx.stroke();
+    if(state.sel===b.id){ ctx.strokeStyle='#54d6c6'; ctx.lineWidth=2; ctx.stroke(); }
+  });
+  /* 外框 */
+  var bb=bboxLocal();
+  var o=[toScreen(bb.x,bb.y),toScreen(bb.x+bb.w,bb.y),toScreen(bb.x+bb.w,bb.y+bb.h),toScreen(bb.x,bb.y+bb.h)];
+  ctx.beginPath(); ctx.moveTo(o[0].x,o[0].y);
+  for(var k=1;k<4;k++) ctx.lineTo(o[k].x,o[k].y);
+  ctx.closePath();
+  ctx.strokeStyle='#f2b95e'; ctx.lineWidth=2; ctx.stroke();
+  /* 手柄 */
+  if(state.mode==='rect' && state.rect && U*S>9){
+    HANDLES.forEach(function(hd){
+      var p=toScreen(bb.x+bb.w*hd[1], bb.y+bb.h*hd[2]);
+      ctx.beginPath(); ctx.rect(p.x-5,p.y-5,10,10);
+      ctx.fillStyle='#0b1420'; ctx.fill();
+      ctx.strokeStyle='#f2b95e'; ctx.lineWidth=1.5; ctx.stroke();
+    });
+  }
+  /* 尺寸標註（舞台太小則隱） */
+  if(bb.w*S<70 || bb.h*S<40) return;
+  var mid=toScreen(bb.x+bb.w/2, bb.y);
+  ctx.font='600 12px "SF Mono",Menlo,monospace'; ctx.textAlign='center'; ctx.textBaseline='bottom';
+  var lw=ctx.measureText(Math.round(bb.w)+'cm').width+10;
+  ctx.fillStyle='rgba(10,18,28,.8)'; ctx.fillRect(mid.x-lw/2, mid.y-22, lw, 17);
+  ctx.fillStyle='#ffe3b0'; ctx.fillText(Math.round(bb.w)+'cm', mid.x, mid.y-7);
+  var mid2=toScreen(bb.x+bb.w, bb.y+bb.h/2);
+  ctx.textAlign='left'; ctx.textBaseline='middle';
+  var t2=Math.round(bb.h)+'cm';
+  var lw2=ctx.measureText(t2).width+10;
+  ctx.fillStyle='rgba(10,18,28,.8)'; ctx.fillRect(mid2.x+7, mid2.y-9, lw2, 17);
+  ctx.fillStyle='#ffe3b0'; ctx.fillText(t2, mid2.x+12, mid2.y+1);
+  ctx.textAlign='left'; ctx.textBaseline='alphabetic';
+}
+
+function crowdGeom(){
+  var b=bboxLocal(), face=state.face, n=state.crowd.n, pw=state.crowd.w, pitch=80, gap=90;
+  var perRow=n>0? Math.max(1,state.crowd.perRow) : Math.max(4, Math.floor(b.w/pw));
+  var rows=n>0? Math.ceil(n/perRow) : 1;
+  var cnt=n>0? n : perRow;
+  var list=[], i, j;
+  for(i=0;i<rows;i++){
+    for(j=0;j<perRow;j++){
+      if(i*perRow+j>=cnt) break;
+      var along=(j-(perRow-1)/2)*pw, depth=gap+pitch*i+pitch/2, x, y;
+      if(face==='bottom'){ x=b.x+b.w/2+along; y=b.y+b.h+depth; }
+      else if(face==='top'){ x=b.x+b.w/2+along; y=b.y-depth; }
+      else if(face==='left'){ x=b.x-depth; y=b.y+b.h/2+along; }
+      else { x=b.x+b.w+depth; y=b.y+b.h/2+along; }
+      list.push({x:x,y:y});
+    }
+  }
+  return {list:list, rows:rows, perRow:perRow, cnt:cnt,
+    width:perRow*pw, depth:gap+rows*pitch, overflow:(perRow*pw>b.w)};
+}
+
+function drawCrowd(){
+  if(!hasStage()) return;
+  var G=crowdGeom();
+  if(!G.list.length) return;
+  var r=Math.max(1.4, 30*S);
+  ctx.fillStyle='rgba(84,214,198,.34)';
+  ctx.strokeStyle='rgba(84,214,198,.6)';
+  ctx.lineWidth=Math.max(.6, r*0.22);
+  if(r<1.6){
+    ctx.beginPath();
+    G.list.forEach(function(p){ var s=toScreen(p.x,p.y); ctx.moveTo(s.x,s.y); ctx.arc(s.x,s.y,r,0,Math.PI*2); });
+    ctx.fill();
+  } else {
+    G.list.forEach(function(p){
+      var s=toScreen(p.x,p.y);
+      ctx.beginPath(); ctx.arc(s.x,s.y,r,0,Math.PI*2); ctx.fill(); ctx.stroke();
+    });
+  }
+}
+
+/* 表演者排布：滿一排即折入下一排 */
+function peopleLayout(){
+  var b=bboxLocal(), n=state.people, pw=state.peopleW||70;
+  var horiz=(state.face==='bottom'||state.face==='top');
+  var spanLen=horiz? b.w : b.h;        /* 與觀眾平行的軸長 */
+  var depthLen=horiz? b.h : b.w;       /* 進深軸長 */
+  var perRow=Math.max(1, Math.floor(spanLen/pw));
+  var rows=Math.max(1, Math.ceil(n/perRow));
+  var pitchFrac=depthLen>0? Math.min(0.5, 80/depthLen) : 0;   /* 排距 80cm */
+  var band=(rows-1)*pitchFrac;
+  var overDepth=(band>0.78);
+  if(overDepth && rows>1){ pitchFrac=0.78/(rows-1); band=0.78; }  /* 擠不下則均分，不疊人 */
+  /* 排位＝第一排的深度；前排由前緣往後長、後排由後緣往前長、中排居中 */
+  var start, dir;
+  if(state.peopleRow==='front'){ start=0.88; dir=-1; }
+  else if(state.peopleRow==='back'){ start=0.12; dir= 1; }
+  else { start=0.50-band/2; dir= 1; }
+  start=Math.max(0.10, Math.min(start, 0.90-band));
+  var list=[], i, j;
+  for(i=0;i<rows;i++){
+    var d=Math.min(0.94, Math.max(0.06, start+dir*i*pitchFrac));
+    for(j=0;j<perRow;j++){
+      var k=i*perRow+j;
+      if(k>=n) break;
+      var cntRow=Math.min(perRow, n-i*perRow);     /* 末排不滿時，依實際人數對齊 */
+      var off;
+      if(state.peopleAlign==='left')       off=-spanLen/2+(j+0.5)*pw;
+      else if(state.peopleAlign==='right') off= spanLen/2-(cntRow-0.5-j)*pw;
+      else                                  off=(j-(cntRow-1)/2)*pw;
+      var x, y;
+      if(state.face==='bottom'){ x=b.x+b.w/2+off; y=b.y+d*b.h; }
+      else if(state.face==='top'){ x=b.x+b.w/2+off; y=b.y+(1-d)*b.h; }
+      else if(state.face==='left'){ y=b.y+b.h/2+off; x=b.x+(1-d)*b.w; }
+      else { y=b.y+b.h/2+off; x=b.x+d*b.w; }
+      list.push({x:x,y:y});
+    }
+  }
+  return {list:list, perRow:perRow, rows:rows, pw:pw,
+          spanW:Math.min(n,perRow)*pw, depth:(rows-1)*pitchFrac*depthLen+60,
+          pitchCm:pitchFrac*depthLen, overDepth:overDepth};
+}
+function drawPeople(){
+  if(!hasStage() || state.people<=0) return;
+  var G=peopleLayout(), r=Math.max(1.6,30*S);
+  ctx.fillStyle='rgba(240,101,111,.9)';
+  ctx.strokeStyle='rgba(255,190,195,.75)';
+  ctx.lineWidth=Math.max(.6,r*0.2);
+  G.list.forEach(function(p){
+    var s=toScreen(p.x,p.y);
+    ctx.beginPath(); ctx.arc(s.x,s.y,r,0,Math.PI*2); ctx.fill(); ctx.stroke();
+  });
+}
+
+/* ---------- 長按拖曳：箭頭定向落台 ---------- */
+function faceAngle(){
+  return ({bottom:90, top:270, left:180, right:0})[state.face] || 90;
+}
+function normDeg(a){ return ((a%360)+540)%360-180; }
+function aimAngle(){
+  var a=drag;
+  var dx=a.cur.x-a.start.x, dy=a.cur.y-a.start.y;
+  if(Math.hypot(dx,dy)<12) return null;
+  return Math.atan2(dy,dx)*180/Math.PI;      /* 螢幕角：+x=0、+y=90 */
+}
+function aimRot(){
+  var th=aimAngle();
+  if(th===null) return state.rot;
+  var r=normDeg(th-faceAngle());
+  var near=Math.round(r/15)*15;
+  return (Math.abs(r-near)<=4)? near : Math.round(r);
+}
+function projWith(lx,ly,rot,px,py){
+  var C=pivotLocal(), t=rot*RAD, c=Math.cos(t), sn=Math.sin(t);
+  var dx=lx-C.x, dy=ly-C.y;
+  return {x:p0.x+(px+dx*c-dy*sn)*S, y:p0.y+(py+dx*sn+dy*c)*S};
+}
+function drawAim(){
+  if(!drag || drag.kind!=='aim') return;
+  var a0=drag.start, a1=drag.cur;
+  var th=aimAngle();
+  var rot=aimRot();
+  var px=(a0.x-p0.x)/S, py=(a0.y-p0.y)/S;   /* 落點世界 cm */
+  var b=bboxLocal(), C=pivotLocal();
+
+  /* 舞台虛影 */
+  var q=[[b.x,b.y],[b.x+b.w,b.y],[b.x+b.w,b.y+b.h],[b.x,b.y+b.h]]
+        .map(function(q0){ return projWith(q0[0],q0[1],rot,px,py); });
+  ctx.save();
+  ctx.setLineDash([6,5]);
+  ctx.strokeStyle='rgba(242,185,94,.85)'; ctx.lineWidth=1.6;
+  ctx.beginPath(); ctx.moveTo(q[0].x,q[0].y);
+  for(var i=1;i<4;i++) ctx.lineTo(q[i].x,q[i].y);
+  ctx.closePath(); ctx.stroke();
+  ctx.fillStyle='rgba(242,185,94,.10)'; ctx.fill();
+  ctx.setLineDash([]);
+
+  /* 面向指示：前緣中點向外 */
+  var fa=({bottom:90,top:270,left:180,right:0})[state.face]||90;
+  var rad=(fa+rot)*RAD;
+  var front={x:Math.cos(rad), y:Math.sin(rad)};
+  var m0=projWith(C.x, C.y, rot, px, py);
+  var fl=(state.face==='bottom'||state.face==='top')? b.h/2 : b.w/2;
+  var tip={x:m0.x+front.x*fl*S, y:m0.y+front.y*fl*S};
+  var tail={x:m0.x-front.x*fl*S, y:m0.y-front.y*fl*S};
+  ctx.strokeStyle='rgba(84,214,198,.9)'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(tail.x,tail.y); ctx.lineTo(tip.x,tip.y); ctx.stroke();
+  ctx.beginPath(); ctx.arc(tip.x,tip.y,4,0,Math.PI*2); ctx.fillStyle='#54d6c6'; ctx.fill();
+  /* 方位字 */
+  if(th!==null){
+    ctx.font='600 12px "SF Mono",Menlo,monospace'; ctx.fillStyle='#9fe8dd';
+    ctx.textAlign='center'; ctx.textBaseline='bottom';
+    var brg=((90+th)%360+360)%360;
+    ctx.fillText('方位 '+Math.round(brg)+'°｜旋轉 '+rot+'°', m0.x, m0.y-8);
+  }
+
+  /* 箭頭本體 */
+  if(th!==null){
+    ctx.strokeStyle='#ffce7a'; ctx.lineWidth=2.4;
+    ctx.beginPath(); ctx.moveTo(a0.x,a0.y); ctx.lineTo(a1.x,a1.y); ctx.stroke();
+    var ang=Math.atan2(a1.y-a0.y,a1.x-a0.x), L=13, w=7;
+    ctx.beginPath();
+    ctx.moveTo(a1.x,a1.y);
+    ctx.lineTo(a1.x-L*Math.cos(ang)+w*Math.sin(ang), a1.y-L*Math.sin(ang)-w*Math.cos(ang));
+    ctx.lineTo(a1.x-L*Math.cos(ang)-w*Math.sin(ang), a1.y-L*Math.sin(ang)+w*Math.cos(ang));
+    ctx.closePath(); ctx.fillStyle='#ffce7a'; ctx.fill();
+  }
+  ctx.beginPath(); ctx.arc(a0.x,a0.y,4.5,0,Math.PI*2);
+  ctx.fillStyle='#f2b95e'; ctx.fill();
+  ctx.restore();
+}
+function commitAim(){
+  var a=drag; drag=null;
+  cv.style.cursor='crosshair';
+  var th=Math.atan2(a.cur.y-a.start.y, a.cur.x-a.start.x)*180/Math.PI;
+  if(Math.hypot(a.cur.x-a.start.x, a.cur.y-a.start.y)<12){
+    draw(); toast('未拖出方向，舞台未移動'); return;
+  }
+  pushHistory();
+  if(!hasStage()){
+    state.mode='rect';
+    state.rect={x:-3,y:-2,cols:6,rows:4};
+  }
+  var r=normDeg(th-faceAngle());
+  var near=Math.round(r/15)*15;
+  r=(Math.abs(r-near)<=4)? near : Math.round(r);
+  state.rot=r;                 /* 拖出方向定朝向 */
+  /* 落台：按下點即舞台中心，與拖曳時虛影所見一致 */
+  if(map){
+    var pt0=map.latLngToContainerPoint([state.geo.lat,state.geo.lng]);
+    var k0=pxPerCm();
+    state.pos={x:(a.start.x-pt0.x)/k0, y:(a.start.y-pt0.y)/k0};
+  }
+
+  syncModeUI(); render();
+  var brg=((90+th)%360+360)%360;
+  toast('舞台已置於按點・朝向 '+Math.round(brg)+'°（旋轉 '+r+'°）');
+}
+
+var compassHover=false;
+function hitCompass(p){
+  var r=22; return Math.hypot(p.x-(VW-44), p.y-44) <= r;
+}
+
+function drawOverlayHUD(){
+  /* 比例尺 */
+  var cands=[1,2,5,10,20,50,100,200,500,1000], m=cands[0];
+  for(var i=0;i<cands.length;i++){ var px=cands[i]*100*S; if(px>=60){ m=cands[i]; break; } m=cands[i]; }
+  var len=m*100*S;
+  var x=20, y=VH-26;
+  ctx.strokeStyle='rgba(255,255,255,.8)'; ctx.lineWidth=1.5;
+  ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+len,y);
+  ctx.moveTo(x,y-5); ctx.lineTo(x,y+5); ctx.moveTo(x+len,y-5); ctx.lineTo(x+len,y+5); ctx.stroke();
+  ctx.font='600 11px "SF Mono",Menlo,monospace'; ctx.fillStyle='rgba(255,255,255,.85)'; ctx.textAlign='left'; ctx.textBaseline='bottom';
+  ctx.fillText(m+' m', x, y-8);
+  /* 每粗線 9 公尺提示 */
+  if(U*S<6){
+    ctx.font='500 10.5px "SF Mono",Menlo,monospace'; ctx.fillStyle='rgba(255,255,255,.55)';
+    ctx.fillText('細格 90cm 已隱藏 · 每粗線 9 公尺', x, y-34);
+  }
+  /* 旋轉盤（原指北針）：外圈弧形箭頭示旋轉方向，內針示舞台朝向，點擊回正朝北 */
+  var nx=VW-44, ny=44;
+  ctx.save();
+  ctx.translate(nx,ny);
+  ctx.fillStyle= compassHover? 'rgba(22,34,48,.92)' : 'rgba(10,18,28,.68)';
+  ctx.beginPath(); ctx.arc(0,0,20,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle= compassHover? 'rgba(242,185,94,.8)' : 'rgba(255,255,255,.25)';
+  ctx.lineWidth= compassHover? 1.6 : 1; ctx.stroke();
+  /* 外圈弧形箭頭（順時針，留缺口） */
+  var a0=-Math.PI*0.80, a1=Math.PI*0.64;
+  ctx.strokeStyle='rgba(242,185,94,.9)'; ctx.lineWidth=1.7; ctx.lineCap='round';
+  ctx.beginPath(); ctx.arc(0,0,15,a0,a1); ctx.stroke();
+  var ax=Math.cos(a1)*15, ay=Math.sin(a1)*15;
+  var tx=-Math.sin(a1), ty=Math.cos(a1), n1x=Math.cos(a1), n1y=Math.sin(a1);
+  ctx.beginPath();
+  ctx.moveTo(ax+tx*5.0, ay+ty*5.0);
+  ctx.lineTo(ax-tx*0.6+n1x*3.3, ay-ty*0.6+n1y*3.3);
+  ctx.lineTo(ax-tx*0.6-n1x*3.3, ay-ty*0.6-n1y*3.3);
+  ctx.closePath(); ctx.fillStyle='#f2b95e'; ctx.fill();
+  /* 內針：舞台朝向 */
+  ctx.save();
+  ctx.rotate((state.bearing||0)*RAD);
+  ctx.strokeStyle='rgba(255,255,255,.92)'; ctx.lineWidth=1.8;
+  ctx.beginPath(); ctx.moveTo(0,4.5); ctx.lineTo(0,-7); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0,-11); ctx.lineTo(-3.4,-6.6); ctx.lineTo(3.4,-6.6); ctx.closePath();
+  ctx.fillStyle='rgba(255,255,255,.92)'; ctx.fill();
+  ctx.restore();
+  ctx.restore();
+  ctx.textAlign='center'; ctx.textBaseline='top';
+  ctx.font='600 10px "SF Mono",Menlo,monospace';
+  ctx.fillStyle= compassHover? 'rgba(242,185,94,.95)' : 'rgba(255,255,255,.7)';
+  if(compassHover){
+    ctx.fillText('按住轉底圖', nx, ny+25);
+    ctx.fillText('點擊回正北', nx, ny+37);
+  } else {
+    ctx.fillText('底圖 '+((state.bearing||0)>0?'+':'')+Math.round(state.bearing||0)+'°', nx, ny+25);
+  }
+  /* 圖源 */
+  var t=TILES[state.src]||{attr:''};
+  ctx.textAlign='right'; ctx.textBaseline='bottom';
+  ctx.font='500 10px system-ui,sans-serif'; ctx.fillStyle='rgba(255,255,255,.45)';
+  ctx.fillText(t.attr+' · 舞台由本工具繪製', VW-16, VH-16);
+  /* 空白提示 */
+  if(!hasStage()){
+    ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.font='600 14px "PingFang TC",system-ui,sans-serif';
+    ctx.fillStyle='rgba(255,255,255,.6)';
+    ctx.fillText('左側挑一組預設尺寸，即可生成舞台', VW/2, VH/2);
+  }
+}
+
+/* ---------- UI 同步 ---------- */
+function fmt(n){ return (Math.round(n*10)/10).toString(); }
+
+function syncChips(){
+  var st = hasStage()? computeStats(boardsNow()) : {empty:true};
+  var z=S/S_BASE, zpc=Math.round(z*100);
+  var zoom=map? map.getZoom():0;
+  var t=TILES[state.src]||{native:19};
+  var over=zoom-(t.native||19);
+  var html='';
+  html+='<span class="chip">Z <b>'+zpc+'%</b> · 1m = <b>'+(S*100).toFixed(1)+'px</b></span>';
+  if(!st.empty){
+    html+='<span class="chip">舞台 <b>'+st.W+'×'+st.D+'</b>cm · '+(st.W/30)+'×'+(st.D/30)+'尺</span>';
+    html+='<span class="chip">面積 <b>'+fmt(st.area)+'</b> m²</span>';
+    html+='<span class="chip">板 <b>'+st.total+'</b>（B '+st.countB+' / A '+st.countA+'）</span>';
+    if(state.crowd.n>0){
+      var G=crowdGeom();
+      html+='<span class="chip">觀眾 <b>'+state.crowd.n+'</b> 人 · '+
+        (G.width/100).toFixed(1)+'m×'+(G.depth/100).toFixed(1)+'m</span>';
+      if(G.overflow) html+='<span class="chip warn2">觀眾排寬超出舞台</span>';
+    }
+    var G3=(state.people>0 && hasStage())? peopleLayout() : null;
+    if(state.people>0){
+      html+='<span class="chip">表演者 <b>'+state.people+'</b> 人 · '+
+        ({front:'前排',mid:'中排',back:'後排'}[state.peopleRow]||'中排')+
+        ' · 寬 '+(state.peopleW||70)+'cm · '+
+        ({left:'靠左',center:'置中',right:'靠右'}[state.peopleAlign]||'置中')+'</span>';
+      if(G3 && G3.rows>1) html+='<span class="chip">每排 <b>'+G3.perRow+'</b> 人 · '+G3.rows+' 排</span>';
+      if(G3 && G3.overDepth) html+='<span class="chip warn2">表演者排距已壓縮</span>';
+    }
+    html+='<span class="chip">高 <b>'+state.height+'</b>cm</span>';
+  } else {
+    html+='<span class="chip">尚未設定舞台</span>';
+  }
+  if(over>0.25) html+='<span class="chip warn2">底圖已放大 ×'+Math.pow(2,over).toFixed(1)+'（僅位置參考）</span>';
+  if(html!==lastChips){ document.getElementById('chips').innerHTML=html; lastChips=html; }
+  /* readout */
+  var ro=document.getElementById('readout'), stt=document.getElementById('status');
+  if(st.empty){
+    ro.innerHTML='<div class="ro-main" style="color:#3f5168">— × —</div>'+
+      '<div class="ro-sub" style="color:#3f5168">尚未設定舞台</div>'+
+      '<div class="ro-h">高 <b>'+state.height+'</b>cm</div>';
+    stt.className='status'; stt.textContent='尚未設定';
+  } else {
+    ro.innerHTML='<div class="ro-main"><i>W</i><b>'+st.W+'</b><span class="xm">×</span><i>D</i><b>'+st.D+'</b><i>cm</i></div>'+
+      '<div class="ro-sub">'+(st.W/30)+' × '+(st.D/30)+' 尺</div>'+
+      '<div class="ro-h">高 <b>'+state.height+'</b>cm</div>';
+    stt.className='status '+(st.complete?'ok':'bad');
+    stt.textContent=st.complete? '矩形完整 · 無缺口' : ('缺口 '+st.holes+' 格');
+  }
+  document.getElementById('scaleInfo').textContent='Z '+zpc+'% · 1m = '+(S*100).toFixed(1)+'px';
+  document.getElementById('guideCount').textContent=state.guides.length+' 條';
+  document.getElementById('rotVal').textContent=state.rot+'°';
+  document.getElementById('crowdVal').textContent=state.crowd.n+' 人';
+  document.getElementById('perRowVal').textContent=state.crowd.perRow+' 人';
+  document.getElementById('crowdWVal').textContent=state.crowd.w+'cm';
+  document.getElementById('peopleWVal').textContent=(state.peopleW||70)+'cm';
+  var ppi=document.getElementById('peopleInfo');
+  if(state.people>0 && hasStage()){
+    var Gp=peopleLayout();
+    ppi.textContent=({left:'靠左',center:'置中',right:'靠右'}[state.peopleAlign]||'置中')+
+      ' · 每排 '+Gp.perRow+' 人 × '+Gp.rows+' 排（排距 '+Math.round(Gp.pitchCm)+'cm）· 佔位 '+
+      (Gp.spanW/100).toFixed(1)+'m × '+(Gp.depth/100).toFixed(1)+'m'+
+      (Gp.overDepth? '（排距已壓縮）':'');
+  } else if(state.people>0){ ppi.textContent='請先建立舞台。'; }
+  else { ppi.textContent='選前排／中排／後排，再調人數即現紅頭；滿一排自動折入下一排。'; }
+  var prEl=document.getElementById('perRowRange');
+  if(prEl && +prEl.value!==state.crowd.perRow) prEl.value=state.crowd.perRow;
+  document.getElementById('stageVal').textContent=state.people+' 人';
+  document.getElementById('imgWVal').textContent=document.getElementById('imgW').value+' m';
+  document.getElementById('rangeVal').textContent=state.rangeW+'×'+Math.round(state.rangeW*0.65)+'m';
+  var ci=document.getElementById('crowdInfo');
+  if(!st.empty && state.crowd.n>0){
+    var G2=crowdGeom();
+    ci.textContent='單人寬 '+state.crowd.w+'cm · 每排 '+G2.perRow+' 人 · '+G2.rows+' 排 · 約 '+
+      (G2.width/100).toFixed(1)+'m 寬 × '+(G2.depth/100).toFixed(1)+'m 深';
+  } else { ci.textContent='拖曳可調整位置；人數為 0 時不顯示。'; }
+}
+
+function syncTierButtons(){
+  if(!map) return;
+  var z=map.getZoom(), b=[];
+  var zb=zoomFor(S_BASE), zc=zoomFor(S_BASE*0.25);
+  document.querySelectorAll('.tiers button').forEach(function(btn){
+    var t=btn.dataset.tier, on=false;
+    if(t==='build') on=Math.abs(z-zb)<0.06;
+    else if(t==='block') on=Math.abs(z-zc)<0.06;
+    else on=z<=zc-0.4 && !on;
+    btn.classList.toggle('on',!!on);
+  });
+}
+function zoomFor(s){
+  var lat=(map? map.getCenter().lat : state.geo.lat)*RAD;
+  return Math.log2(s*100*MERC*Math.cos(lat)/256);
+}
+function clampZ(z){ return Math.max(3, Math.min(24, z)); }
+
+function setTier(t){
+  if(!map) return;
+  if(t==='build'){ map.setView([state.geo.lat,state.geo.lng], clampZ(zoomFor(S_BASE)), {animate:true}); }
+  else if(t==='block'){ map.setView([state.geo.lat,state.geo.lng], clampZ(zoomFor(S_BASE*0.25)), {animate:true}); }
+  else fitSite(true);
+}
+function fitSite(silent){
+  if(!map) return;
+  var c=cmToLL(state.pos.x, state.pos.y);
+  var dLat=(state.rangeW*0.65/2)/M_PER_DEG;
+  var dLng=(state.rangeW/2)/(M_PER_DEG*Math.cos(state.geo.lat*RAD));
+  var b=[[c[0]-dLat,c[1]-dLng],[c[0]+dLat,c[1]+dLng]];
+  var z=clampZ(map.getBoundsZoom(b,false));
+  map.setView(c,z,{animate:!silent});
+  if(!silent) syncTierButtons();
+}
+function centerStage(){
+  if(!map){ toast('地圖未載入', true); return; }
+  pushHistory();
+  var c=map.getCenter();
+  state.geo={lat:c.lat, lng:c.lng};
+  state.pos={x:0,y:0};          /* 旋轉角、舞台尺寸、板塊、基準線一概不動 */
+  render();
+  toast('舞台已回到地圖中心（旋轉與設定保留）');
+}
+function fitStage(){
+  if(!map) return;
+  var b=bboxLocal();
+  var pts=[[b.x,b.y],[b.x+b.w,b.y],[b.x+b.w,b.y+b.h],[b.x,b.y+b.h]].map(function(p){ return cmToLL(localToWorld(p[0],p[1]).x, localToWorld(p[0],p[1]).y); });
+  var lats=pts.map(function(p){return p[0];}), lngs=pts.map(function(p){return p[1];});
+  var bb=[[Math.min.apply(null,lats),Math.min.apply(null,lngs)],[Math.max.apply(null,lats),Math.max.apply(null,lngs)]];
+  var z=clampZ(map.getBoundsZoom(bb,false)-0.32);
+  map.setView(cmToLL(state.pos.x,state.pos.y), z, {animate:true});
+}
+
+/* ---------- 歷史 ---------- */
+function snapshot(){
+  return JSON.stringify({rect:state.rect, blocks:state.blocks, height:state.height, rot:state.rot,
+    face:state.face, crowd:state.crowd, people:state.people, peopleRow:state.peopleRow, peopleW:state.peopleW, peopleAlign:state.peopleAlign,
+    guides:state.guides, pos:state.pos, geo:state.geo, bearing:state.bearing});
+}
+function pushHistory(){
+  state.history.push(snapshot());
+  if(state.history.length>40) state.history.shift();
+}
+function undo(){
+  var s=state.history.pop();
+  if(!s){ toast('沒有可復原的動作'); return; }
+  var o=JSON.parse(s);
+  state.rect=o.rect; state.blocks=o.blocks; state.height=o.height; state.rot=o.rot;
+  state.face=o.face; state.crowd=o.crowd; state.people=o.people; state.guides=o.guides; state.pos=o.pos;
+  if(o.geo) state.geo=o.geo;
+  if(o.peopleRow) state.peopleRow=o.peopleRow;
+  if(o.peopleW) state.peopleW=o.peopleW;
+  if(o.peopleAlign) state.peopleAlign=o.peopleAlign;
+  if(typeof o.bearing==='number') state.bearing=o.bearing;
+  state.sel=null; render();
+}
+
+/* ---------- 互動 ---------- */
+var drag=null, pressTimer=null;
+function evPt(e){
+  var r=wrapEl.getBoundingClientRect();
+  return {x:e.clientX-r.left, y:e.clientY-r.top};
+}
+function hitRectHandle(p){
+  if(state.mode!=='rect' || !state.rect) return null;
+  if(U*S<=9) return null;
+  var b=bboxLocal();
+  for(var i=0;i<HANDLES.length;i++){
+    var hd=HANDLES[i], s=toScreen(b.x+b.w*hd[1], b.y+b.h*hd[2]);
+    if(Math.abs(p.x-s.x)<=8 && Math.abs(p.y-s.y)<=8) return hd[0];
+  }
+  return null;
+}
+function hitGuide(p){
+  for(var i=0;i<state.guides.length;i++){
+    var g=state.guides[i], sp=(g.dir==='h')? p0.y+g.pos*S : p0.x+g.pos*S;
+    var d=(g.dir==='h')? Math.abs(p.y-sp) : Math.abs(p.x-sp);
+    if(d<=7) return g;
+  }
+  return null;
+}
+function insideRect(p){
+  var l=screenToLocal(p.x,p.y), b=bboxLocal();
+  return l.x>=b.x && l.x<=b.x+b.w && l.y>=b.y && l.y<=b.y+b.h;
+}
+function boardAt(p){
+  var l=screenToLocal(p.x,p.y), bs=boardsNow();
+  for(var i=0;i<bs.length;i++){
+    var d=dim(bs[i]), x=bs[i].x*U, y=bs[i].y*U;
+    if(l.x>=x && l.x<=x+d.w*U && l.y>=y && l.y<=y+d.h*U) return bs[i];
+  }
+  return null;
+}
+
+cv.addEventListener('pointerdown', function(e){
+  if(!map) return;
+  var p=evPt(e);
+  if(hitCompass(p)){
+    var ccx=VW-44, ccy=44;
+    pushHistory();
+    drag={kind:'rot', c:{x:ccx,y:ccy}, rot0:(state.bearing||0), acc:0, moved:0,
+          lastAng:Math.atan2(p.y-ccy, p.x-ccx)*180/Math.PI};
+    cv.setPointerCapture(e.pointerId);
+    cv.style.cursor='grabbing';
+    return;
+  }
+  var h=hitRectHandle(p);
+  if(h){
+    pushHistory();
+    drag={kind:'resize', edge:h, start:p, snap:{rect:JSON.parse(JSON.stringify(state.rect)), pos:{x:state.pos.x,y:state.pos.y}}};
+    cv.setPointerCapture(e.pointerId); return;
+  }
+  var g=hitGuide(p);
+  if(g){ pushHistory(); drag={kind:'guide', g:g}; cv.setPointerCapture(e.pointerId); return; }
+  if(state.mode==='rect' && state.rect && insideRect(p) && e.altKey){
+    pushHistory();
+    drag={kind:'move', start:p, snap:{rect:JSON.parse(JSON.stringify(state.rect)), pos:{x:state.pos.x,y:state.pos.y}}};
+    cv.setPointerCapture(e.pointerId); return;
+  }
+  if(state.mode==='blocks'){
+    var b=boardAt(p);
+    if(b){
+      state.sel=b.id; pushHistory();
+      drag={kind:'board', b:b, start:p, ox:b.x, oy:b.y};
+      cv.setPointerCapture(e.pointerId); render(); return;
+    }
+  }
+  drag={kind:'panWait', start:p, last:p};
+  cv.setPointerCapture(e.pointerId);
+  if(pressTimer) clearTimeout(pressTimer);
+  pressTimer=setTimeout(function(){
+    if(drag && drag.kind==='panWait' && Math.hypot(drag.start.x-drag.last.x, drag.start.y-drag.last.y)<6){
+      drag={kind:'aim', start:drag.start, cur:drag.start, rot0:state.rot};
+      cv.style.cursor='crosshair';
+      toast('拖出方向，放開即定位舞台（拖曳地圖請直接拖）');
+      draw();
+    }
+  }, 520);
+});
+
+cv.addEventListener('pointermove', function(e){
+  var p=evPt(e);
+  if(!drag){
+    var ch=hitCompass(p);
+    if(ch!==compassHover){ compassHover=ch; draw(); }
+    var cur='grab';
+    if(ch) cur='grab';
+    else if(hitRectHandle(p)) cur='nwse-resize';
+    else if(hitGuide(p)) cur='ns-resize';
+    else if(state.mode==='rect' && state.rect && insideRect(p)) cur='grab';
+    cv.style.cursor=cur;
+    return;
+  }
+  if(drag.kind==='panWait'){
+    if(Math.hypot(p.x-drag.start.x, p.y-drag.start.y)>5){
+      if(pressTimer) clearTimeout(pressTimer);
+      drag={kind:'pan', last:p};
+      cv.style.cursor='grabbing';
+    }
+    return;
+  }
+  if(drag.kind==='rot'){
+    var c2=drag.c;
+    var dx=p.x-c2.x, dy=p.y-c2.y;
+    var aa=Math.atan2(dy,dx)*180/Math.PI;
+    var dd=((aa-drag.lastAng+540)%360)-180;        /* 取最短弧，逐段累積 */
+    drag.lastAng=aa;
+    if(Math.hypot(dx,dy)>=10){                     /* 太近盤心易抖，不計 */
+      drag.acc+=dd;
+      if(Math.abs(drag.acc)>drag.moved) drag.moved=Math.abs(drag.acc);
+      var r0=normDeg(drag.rot0+drag.acc);
+      var near15=Math.round(r0/15)*15;
+      if(Math.abs(r0-near15)<=3) r0=near15;        /* 15° 吸附 */
+      state.bearing=Math.round(r0);
+      render();
+    }
+    return;
+  }
+  if(drag.kind==='aim'){ drag.cur=p; draw(); return; }
+  if(drag.kind==='pan'){
+    var dx=p.x-drag.last.x, dy=p.y-drag.last.y;
+    drag.last=p;
+    if(map){
+      var bb=(state.bearing||0)*RAD;                /* 底圖已旋轉，位移反旋轉回地圖座標 */
+      var cq=Math.cos(-bb), sq=Math.sin(-bb);
+      var rx=dx*cq-dy*sq, ry=dx*sq+dy*cq;
+      map.panBy([-rx,-ry], {animate:false, noMoveStart:true});
+    }
+    return;
+  }
+  if(drag.kind==='guide'){
+    var l=screenToLocal(p.x,p.y);
+    var v=(drag.g.dir==='h')? l.y : l.x;
+    if(hasStage()){
+      var wb=stageWorldBox();
+      var edges=(drag.g.dir==='h')? [wb.minY,wb.maxY] : [wb.minX,wb.maxX];
+      edges.forEach(function(ed){ if(Math.abs(v-ed)<25) v=ed; });
+    }
+    drag.g.pos=v; draw(); return;
+  }
+  if(drag.kind==='move'){
+    var l2=screenToLocal(p.x,p.y);
+    var st=drag.start, l0=screenToLocal(st.x,st.y);
+    var dcol=Math.round((l2.x-l0.x)/U), drow=Math.round((l2.y-l0.y)/U);
+    if(!dcol && !drow) return;
+    var r=JSON.parse(JSON.stringify(drag.snap.rect));
+    r.x+=dcol; r.y+=drow;
+    state.rect=r;
+    var t=state.rot*RAD, c=Math.cos(t), s=Math.sin(t);
+    var ddx=dcol*U, ddy=drow*U;
+    state.pos={x:drag.snap.pos.x + ddx*c - ddy*s, y:drag.snap.pos.y + ddx*s + ddy*c};
+    draw(); return;
+  }
+  if(drag.kind==='board'){
+    var l3=screenToLocal(p.x,p.y), st3=screenToLocal(drag.start.x,drag.start.y);
+    var dc=Math.round((l3.x-st3.x)/U), dr=Math.round((l3.y-st3.y)/U);
+    drag.b.x=drag.ox+dc; drag.b.y=drag.oy+dr;
+    draw(); return;
+  }
+  if(drag.kind==='resize'){
+    var l4=screenToLocal(p.x,p.y);
+    var c0=Math.round(l4.x/U), r0=Math.round(l4.y/U);
+    var s0=drag.snap.rect, e=drag.edge;
+    var nx=s0.x, ny=s0.y, nc=s0.cols, nr=s0.rows;
+    if(e.indexOf('w')>=0){ nx=Math.min(c0, s0.x+s0.cols-2); nc=s0.x+s0.cols-nx; }
+    if(e.indexOf('e')>=0){ nc=Math.max(2, c0-s0.x); }
+    if(e.indexOf('n')>=0){ ny=Math.min(r0, s0.y+s0.rows-2); nr=s0.y+s0.rows-ny; }
+    if(e.indexOf('s')>=0){ nr=Math.max(2, r0-s0.y); }
+    nc=Math.max(2,Math.min(40,nc)); nr=Math.max(2,Math.min(40,nr));
+    if((nc*nr)%2!==0){ if(e.indexOf('w')>=0||e.indexOf('e')>=0) nc++; else nr++; }
+    state.rect={x:nx,y:ny,cols:nc,rows:nr};
+    /* 對角不動：樞紐位移補償 */
+    var C0={x:(s0.x+s0.cols/2)*U, y:(s0.y+s0.rows/2)*U};
+    var C1={x:(nx+nc/2)*U, y:(ny+nr/2)*U};
+    var t2=state.rot*RAD, cc=Math.cos(t2), ss=Math.sin(t2);
+    var ddx2=C1.x-C0.x, ddy2=C1.y-C0.y;
+    state.pos={x:drag.snap.pos.x + ddx2*cc - ddy2*ss, y:drag.snap.pos.y + ddx2*ss + ddy2*cc};
+    render(); return;
+  }
+});
+
+cv.addEventListener('pointerup', function(e){
+  if(pressTimer) clearTimeout(pressTimer);
+  if(drag && drag.kind==='rot'){
+    if(drag.moved<3){
+      var was=Math.round(drag.rot0);
+      state.bearing=0; render();
+      toast(was!==0? '底圖已回正朝北（0°）' : '底圖已是正北（0°）');
+    } else {
+      render(); toast('底圖旋轉 '+((state.bearing||0)>0?'+':'')+(state.bearing||0)+'°·舞台未動');
+    }
+    drag=null; cv.style.cursor='grab'; return;
+  }
+  if(drag && drag.kind==='aim'){ commitAim(); return; }
+  if(drag && drag.kind==='panWait'){ drag=null; cv.style.cursor='crosshair'; return; }
+  if(drag && drag.kind!=='pan'){ render(); }
+  drag=null; cv.style.cursor='crosshair';
+});
+cv.addEventListener('pointercancel', function(){ if(pressTimer) clearTimeout(pressTimer); drag=null; });
+
+cv.addEventListener('wheel', function(e){
+  if(!map) return;
+  e.preventDefault();
+  var p=evPt(e);
+  var bz=(state.bearing||0)*RAD, Pz=bearingPivot();
+  var dzx=p.x-Pz.x, dzy=p.y-Pz.y;
+  var cz=Math.cos(-bz), sz=Math.sin(-bz);
+  var ll=map.containerPointToLatLng([Pz.x+dzx*cz-dzy*sz, Pz.y+dzx*sz+dzy*cz]);
+  var delta=-e.deltaY*0.0022;
+  map.setZoomAround(ll, clampZ(map.getZoom()+delta), {animate:false});
+}, {passive:false});
+
+cv.addEventListener('dblclick', function(e){
+  var p=evPt(e);
+  var g=hitGuide(p);
+  if(g){ pushHistory(); state.guides=state.guides.filter(function(x){return x!==g;}); render(); return; }
+  if(state.mode==='blocks'){
+    var b=boardAt(p);
+    if(b){ pushHistory(); b.rot=(b.rot||0)+1; render(); }
+  }
+});
+
+/* ---------- 手機版：抽屜、捏合、長按不跳選單 ---------- */
+(function(){
+  var mb=document.getElementById('menuBtn'), sc=document.getElementById('scrim');
+  function toggle(open){
+    if(open===undefined) document.body.classList.toggle('panel-open');
+    else document.body.classList.toggle('panel-open', !!open);
+    setTimeout(function(){ resizeCanvas(); schedule(); }, 240);
+  }
+  if(mb) mb.addEventListener('click', function(){ toggle(); });
+  if(sc) sc.addEventListener('click', function(){ toggle(false); });
+  document.addEventListener('contextmenu', function(e){ if(e.target===cv) e.preventDefault(); });
+})();
+var livePts={}, pinch0=null;
+cv.addEventListener('pointerdown', function(e){
+  livePts[e.pointerId]={x:e.clientX,y:e.clientY};
+  if(Object.keys(livePts).length>=2){
+    if(pressTimer) clearTimeout(pressTimer);
+    drag=null;
+    var ids=Object.keys(livePts), a=livePts[ids[0]], b=livePts[ids[1]];
+    pinch0={d:Math.hypot(a.x-b.x,a.y-b.y)||1, z:map.getZoom()};
+    cv.style.cursor='grabbing';
+  }
+}, true);
+cv.addEventListener('pointermove', function(e){
+  if(!livePts[e.pointerId]) return;
+  livePts[e.pointerId]={x:e.clientX,y:e.clientY};
+  if(pinch0 && Object.keys(livePts).length>=2 && map){
+    var ids=Object.keys(livePts), a=livePts[ids[0]], b=livePts[ids[1]];
+    var d=Math.hypot(a.x-b.x,a.y-b.y)||1;
+    var r=document.getElementById('map').getBoundingClientRect();
+    var lp=map.containerPointToLatLng([(a.x+b.x)/2-r.left,(a.y+b.y)/2-r.top]);
+    map.setZoomAround(lp, clampZ(pinch0.z+Math.log2(d/pinch0.d)), {animate:false});
+    schedule();
+  }
+}, true);
+['pointerup','pointercancel'].forEach(function(t){
+  cv.addEventListener(t, function(e){
+    delete livePts[e.pointerId];
+    if(Object.keys(livePts).length<2) pinch0=null;
+  }, true);
+});
+
+/* ---------- 建立／預設 ---------- */
+var PRESETS=[
+  [540,360],[720,360],[900,540],[1080,540],
+  [1260,720],[1440,900],[1800,1080],[2160,1260]
+];
+function buildPresets(){
+  var box=document.getElementById('presets');
+  box.innerHTML='';
+  PRESETS.forEach(function(p){
+    var b=document.createElement('button');
+    b.className='preset';
+    b.innerHTML='<span class="l">'+p[0]+' × '+p[1]+'</span><span class="r">'+(p[0]/30)+'×'+(p[1]/30)+' 尺</span>';
+    b.addEventListener('click', function(){ applyPreset(p); });
+    box.appendChild(b);
+  });
+}
+function applyPreset(p, noFit){
+  pushHistory();
+  state.mode='rect';
+  var cols=Math.round(p[0]/U), rows=Math.round(p[1]/U);
+  if((cols*rows)%2!==0) cols++;
+  state.rect={x:-Math.floor(cols/2), y:-Math.floor(rows/2), cols:cols, rows:rows};
+  state.crowd.perRow=Math.max(4, Math.min(40, Math.floor(cols*U/state.crowd.w)));
+  state.pos={x:0,y:0};
+  syncModeUI(); render(); if(!noFit) fitStage();
+}
+
+/* ---------- 綁定 ---------- */
+function on(id, ev, fn){ var el=document.getElementById(id); if(el) el.addEventListener(ev, fn); }
+
+function syncModeUI(){
+  document.getElementById('mRect').classList.toggle('on', state.mode==='rect');
+  document.getElementById('mBlock').classList.toggle('on', state.mode==='blocks');
+  document.getElementById('paletteSec').style.display = state.mode==='blocks'? '':'none';
+  document.getElementById('presetSec').style.display = state.mode==='rect'? '':'none';
+}
+on('mRect','click',function(){ state.mode='rect'; syncModeUI(); render(); });
+on('mBlock','click',function(){ state.mode='blocks'; syncModeUI(); render(); });
+document.querySelectorAll('.pcard').forEach(function(el){
+  el.addEventListener('click', function(){
+    pushHistory();
+    var t=el.dataset.type;
+    var C=pivotLocal();
+    var x=Math.round(C.x/U)-(t==='B'?1:0.5), y=Math.round(C.y/U)-1;
+    state.blocks.push({id:state.uid++, t:t, x:Math.round(x), y:Math.round(y), rot:0});
+    render();
+  });
+});
+on('heights','click',function(e){
+  var b=e.target.closest('button'); if(!b) return;
+  pushHistory(); state.height=+b.dataset.h;
+  document.querySelectorAll('#heights button').forEach(function(x){ x.classList.toggle('on', x===b); });
+  render();
+});
+on('faces','click',function(e){
+  var b=e.target.closest('button'); if(!b) return;
+  pushHistory(); state.face=b.dataset.face;
+  document.querySelectorAll('#faces button').forEach(function(x){ x.classList.toggle('on', x===b); });
+  render();
+});
+on('crowdRange','input',function(e){ state.crowd.n=+e.target.value; render(); });
+on('perRowRange','input',function(e){ state.crowd.perRow=+e.target.value; render(); });
+on('crowdWRange','input',function(e){ state.crowd.w=+e.target.value; render(); });
+on('peopleWRange','input',function(e){ state.peopleW=+e.target.value; render(); });
+on('palign','click',function(e){
+  var b=e.target.closest('button'); if(!b) return;
+  pushHistory(); state.peopleAlign=b.dataset.align;
+  document.querySelectorAll('#palign button').forEach(function(x){ x.classList.toggle('on', x===b); });
+  render();
+});
+on('prows','click',function(e){
+  var b=e.target.closest('button'); if(!b) return;
+  pushHistory(); state.peopleRow=b.dataset.prow;
+  document.querySelectorAll('#prows button').forEach(function(x){ x.classList.toggle('on', x===b); });
+  render();
+});
+on('stageRange','input',function(e){ state.people=+e.target.value; render(); });
+document.querySelectorAll('[data-rot]').forEach(function(b){
+  b.addEventListener('click', function(){ pushHistory(); state.rot=(state.rot+ (+b.dataset.rot))%360; render(); });
+});
+on('rotReset','click',function(){ pushHistory(); state.rot=0; render(); });
+on('addH','click',function(){
+  pushHistory();
+  var y=hasStage()? stageWorldBox().minY : 0;
+  state.guides.push({id:state.uid++, dir:'h', pos:y}); render();
+});
+on('addV','click',function(){
+  pushHistory();
+  var x=hasStage()? (stageWorldBox().minX+stageWorldBox().maxX)/2 : 0;
+  state.guides.push({id:state.uid++, dir:'v', pos:x}); render();
+});
+on('clearGuides','click',function(){ pushHistory(); state.guides=[]; render(); });
+on('undo','click',undo);
+on('clear','click',function(){
+  pushHistory(); state.rect=null; state.blocks=[]; state.sel=null; render();
+});
+document.querySelectorAll('.tiers button').forEach(function(b){
+  b.addEventListener('click', function(){ setTier(b.dataset.tier); });
+});
+on('fitStage','click',fitStage);
+on('centerStage','click',function(){ centerStage(); });
+on('zIn','click',function(){ if(map) map.setZoom(clampZ(map.getZoom()+0.5),{animate:true}); });
+on('zOut','click',function(){ if(map) map.setZoom(clampZ(map.getZoom()-0.5),{animate:true}); });
+on('fitSite','click',function(){ fitSite(false); });
+on('srcSel','change',function(e){ setSource(e.target.value); });
+on('rangeW','input',function(e){ state.rangeW=Math.min(600,Math.max(120,+e.target.value)); syncChips(); });
+on('imgW','input',function(e){ syncChips(); if(imgObj) placeImage(); });
+on('geoGo','click',doGeoQuery);
+on('geoQuery','keydown',function(e){ if(e.key==='Enter') doGeoQuery(); });
+on('geoMe','click',function(){
+  if(!navigator.geolocation){ toast('此瀏覽器不支援定位', true); return; }
+  navigator.geolocation.getCurrentPosition(function(pos){
+    setPlace(pos.coords.latitude, pos.coords.longitude, '我的位置');
+  }, function(){ toast('定位失敗，請確認權限', true); });
+});
+
+function setPlace(lat,lng,label){
+  state.geo={lat:lat,lng:lng};
+  state.pos={x:0,y:0};
+  if(map) map.setView([lat,lng], Math.max(map.getZoom(),17), {animate:true});
+  document.getElementById('geoInfo').textContent=(label||'')+'：'+(Math.round(lat*1e5)/1e5)+', '+(Math.round(lng*1e5)/1e5);
+  toast('已定位'+(label? '：'+label:''));
+  render();
+}
+function doGeoQuery(){
+  var q=document.getElementById('geoQuery').value.trim();
+  if(!q){ toast('請輸入地址或座標', true); return; }
+  var m;
+  if((m=q.match(/@(-?\d+\.\d+),\s*(-?\d+\.\d+)/)) || (m=q.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/))){
+    setPlace(parseFloat(m[1]), parseFloat(m[2]), '座標'); return;
+  }
+  if(!window.fetch){ toast('此環境不支援搜尋', true); return; }
+  document.getElementById('geoInfo').textContent='查詢中…';
+  fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=zh-TW&q='+encodeURIComponent(q))
+    .then(function(r){ return r.json(); })
+    .then(function(list){
+      if(!list || !list.length){ toast('查無此地，請改輸入座標', true); return; }
+      setPlace(parseFloat(list[0].lat), parseFloat(list[0].lon), list[0].display_name.slice(0,40));
+    })
+    .catch(function(){ toast('查詢失敗，請改輸入座標', true); });
+}
+
+/* 自訂底圖 */
+var imgFile=document.getElementById('imgFile');
+on('imgUp','click',function(){ imgFile.click(); });
+imgFile.addEventListener('change', function(e){
+  var f=e.target.files && e.target.files[0];
+  if(!f) return;
+  var rd=new FileReader();
+  rd.onload=function(){
+    var img=new Image();
+    img.onload=function(){ imgObj=img; placeImage(); toast('底圖已置入（正北向）'); };
+    img.src=rd.result;
+  };
+  rd.readAsDataURL(f);
+});
+function placeImage(){
+  if(!map || !imgObj) return;
+  if(imgLayer){ map.removeLayer(imgLayer); imgLayer=null; }
+  var wm=parseFloat(document.getElementById('imgW').value)||200;
+  var hm=wm*imgObj.height/imgObj.width;
+  var c=cmToLL(state.pos.x, state.pos.y);
+  var dLat=(hm/2)/M_PER_DEG, dLng=(wm/2)/(M_PER_DEG*Math.cos(state.geo.lat*RAD));
+  imgLayer=L.imageOverlay(imgObj.src, [[c[0]-dLat,c[1]-dLng],[c[0]+dLat,c[1]+dLng]], {opacity:0.95}).addTo(map);
+}
+on('imgDel','click',function(){
+  imgObj=null;
+  if(imgLayer){ map.removeLayer(imgLayer); imgLayer=null; }
+  toast('底圖已移除');
+});
+
+
+/* ---------- 改進建議（飛書信箱） ---------- */
+var FB_ADDR='tmnfjk6m@icloud.com';
+function fbCtxText(){
+  var st=hasStage()? computeStats(boardsNow()) : null;
+  var L=[];
+  L.push('— 自動附帶（舞台計算器 v3）—');
+  if(st){ L.push('舞台：'+st.W+'×'+st.D+'cm（'+st.cols+'×'+st.rows+' 格，'+st.total+' 板）'); }
+  else { L.push('舞台：尚未設定'); }
+  L.push('高度：'+state.height+'cm｜方位：'+state.face+'｜旋轉：'+state.rot+'°');
+  L.push('觀眾：'+state.crowd.n+' 人｜台上：'+state.people+' 人');
+  if(map){ L.push('視野：Z '+Math.round(pxPerCm()/S_BASE*100)+'%（1m='+(pxPerCm()*100).toFixed(1)+'px）｜地圖縮放 z='+map.getZoom().toFixed(2)); }
+  L.push('定位：'+state.geo.lat.toFixed(5)+', '+state.geo.lng.toFixed(5));
+  L.push('時間：'+new Date().toLocaleString('zh-TW'));
+  L.push('視窗：'+Math.round(VW)+'×'+Math.round(VH)+' DPR '+(window.devicePixelRatio||1));
+  L.push('瀏覽器：'+navigator.userAgent.slice(0,90));
+  return L.join('\n');
+}
+function fbMailUrl(){
+  var t=document.getElementById('fbText').value.trim();
+  var subj='【舞台計算器 v3 建議】'+(t? t.split('\n')[0].slice(0,24) : '未填內容');
+  var body=t||'（未填寫）';
+  if(document.getElementById('fbCtx').checked) body+='\n\n'+fbCtxText();
+  body+='\n\n—— 由此視窗寄出（'+FB_ADDR+'）';
+  return 'mailto:'+FB_ADDR+'?subject='+encodeURIComponent(subj)+'&body='+encodeURIComponent(body);
+}
+function openFb(){
+  var mask=document.getElementById('fbMask');
+  mask.classList.add('show');
+  var ta=document.getElementById('fbText');
+  if(!ta.value){ try{ ta.value=localStorage.getItem('stage_fb_draft')||''; }catch(e){} }
+  setTimeout(function(){ ta.focus(); },40);
+}
+function closeFb(){
+  var ta=document.getElementById('fbText');
+  try{ localStorage.setItem('stage_fb_draft', ta.value); }catch(e){}
+  document.getElementById('fbMask').classList.remove('show');
+}
+on('fbBtn','click',openFb);
+on('fbClose','click',closeFb);
+on('fbMask','click',function(e){ if(e.target.id==='fbMask') closeFb(); });
+on('fbCopy','click',function(){
+  var u=fbMailUrl();
+  var txt=document.getElementById('fbText').value.trim();
+  var full='收件：'+FB_ADDR+'\n主題：'+decodeURIComponent(u.split('subject=')[1].split('&')[0])+'\n\n'+(txt||'（未填寫）')+
+           (document.getElementById('fbCtx').checked? '\n\n'+fbCtxText():'');
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(full).then(function(){ toast('已複製，可貼到飛書郵箱'); }, function(){ toast('複製失敗，請手動選取', true); });
+  } else { toast('此瀏覽器不支援自動複製', true); }
+});
+on('fbSend','click',function(){
+  var t=document.getElementById('fbText').value.trim();
+  if(!t){ toast('請先寫下建議內容', true); document.getElementById('fbText').focus(); return; }
+  try{ localStorage.setItem('stage_fb_draft', t); }catch(e){}
+  window.location.href=fbMailUrl();
+  toast('已開啟郵件視窗（寄件給 '+FB_ADDR+'）');
+});
+document.getElementById('fbText').addEventListener('keydown', function(e){
+  if((e.metaKey||e.ctrlKey)&&e.key==='Enter'){ e.preventDefault(); document.getElementById('fbSend').click(); }
+  if(e.key==='Escape') closeFb();
+});
+window.__fbMail=fbMailUrl;
+
+/* ---------- 捐款支持 ---------- */
+function openDn(){ document.getElementById('dnMask').classList.add('show'); }
+function closeDn(){ document.getElementById('dnMask').classList.remove('show'); }
+on('dnBtn','click',openDn);
+on('dnClose','click',closeDn);
+on('dnMask','click',function(e){ if(e.target.id==='dnMask') closeDn(); });
+document.querySelectorAll('.dacc').forEach(function(b){
+  b.addEventListener('click', function(){
+    var v=b.getAttribute('data-copy')||'';
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(v).then(function(){ toast('已複製帳號：'+v); },
+                                                function(){ toast('複製失敗，請手動選取', true); });
+    } else { toast('此瀏覽器不支援自動複製，請手動選取', true); }
+  });
+});
+window.addEventListener('keydown', function(e){ if(e.key==='Escape') closeDn(); });
+
+/* 鍵盤 */
+window.addEventListener('keydown', function(e){
+  var tag=(e.target.tagName||'').toLowerCase();
+  if(tag==='input'||tag==='textarea'||tag==='select') return;
+  if((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='z'){ e.preventDefault(); undo(); return; }
+  if(e.key==='1'){ setTier('build'); }
+  else if(e.key==='2'){ setTier('block'); }
+  else if(e.key==='3'){ setTier('site'); }
+  else if(e.key==='c'||e.key==='C'){ centerStage(); }
+  else if(e.key==='['){ pushHistory(); state.rot=(state.rot-1+360)%360; render(); }
+  else if(e.key===']'){ pushHistory(); state.rot=(state.rot+1)%360; render(); }
+  else if(e.key==='Delete'||e.key==='Backspace'){
+    if(state.mode==='blocks' && state.sel!=null){
+      pushHistory();
+      state.blocks=state.blocks.filter(function(b){ return b.id!==state.sel; });
+      state.sel=null; render();
+    }
+  }
+});
+
+/* toast */
+var toastTimer=null;
+function toast(msg, err){
+  toastEl.textContent=msg;
+  toastEl.className='toast show'+(err?' err':'');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(function(){ toastEl.className='toast'; }, 1900);
+}
+
+/* render 別名 */
+function render(){ syncModeUI(); schedule(); }
+
+/* 啟動 */
+function boot(){
+  resizeCanvas();
+  if(window.__leafletFail){
+    document.getElementById('status').textContent='地圖載入失敗';
+    document.getElementById('status').className='status bad';
+    toast('地圖圖磚載入失敗，請連網後重試', true);
+  } else {
+    initMap();
+  }
+  window.addEventListener('resize', function(){ resizeCanvas(); schedule(); });
+  buildPresets();
+  syncModeUI();
+  applyPreset([540,360], true);
+  setTimeout(function(){ if(map){ setTier('block'); } }, 260);
+}
+/* 驗收自測鉤子 */
+window.__diag=function(){
+  return {
+    booted:!!window.__booted, leaflet:!!window.L, zoom:map?map.getZoom():null,
+    S:pxPerCm(), S_base:S_BASE, Z:pxPerCm()/S_BASE,
+    rect:state.rect, pos:state.pos, rot:state.rot, geo:state.geo,
+    stageWcm: hasStage()? bboxLocal().w:0,
+    stageWpx: hasStage()? (bboxLocal().w*pxPerCm()):0,
+    mapPxPer120m: (function(){
+      if(!map) return 0;
+      var a=map.latLngToContainerPoint(cmToLL(0,0));
+      var b=map.latLngToContainerPoint(cmToLL(12000,0));
+      return b.x-a.x;
+    })(),
+    mapPxPer12m: (function(){
+      if(!map) return 0;
+      var a=map.latLngToContainerPoint(cmToLL(0,0));
+      var b=map.latLngToContainerPoint(cmToLL(1200,0));
+      return b.x-a.x;
+    })(),
+    guides:state.guides.length, crowd:state.crowd.n,
+    stageCenterScreen:{x:p0.x+state.pos.x*S, y:p0.y+state.pos.y*S},
+    viewCenter:{x:VW/2, y:VH/2}
+  };
+};
+boot();
+
+};  /* __boot */
+if(window.L) window.__boot();
+</script>
+</body>
+</html>
