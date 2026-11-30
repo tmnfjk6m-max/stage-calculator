@@ -527,7 +527,7 @@ if(window.__booted) return; window.__booted=true;
 
 var U=90, RAD=Math.PI/180, MERC=40075016.686, S_BASE=44/90, M_PER_DEG=MERC/360;
 /* 版本由 Git 產生：發版時以 V=n.n.n（或環境變數 APP_VER）傳入，手改只此一處 */
-var APP_VER=(typeof V!=='undefined' && V) ? V : 'v3.5.0', APP_DATE='2026-12-01';
+var APP_VER=(typeof V!=='undefined' && V) ? V : 'v3.5.1', APP_DATE='2026-12-01';
 (function(){
   var vt=document.getElementById('verTag');
   if(vt) vt.textContent=APP_VER+' · 地圖';
@@ -2134,20 +2134,24 @@ window.__fbMail=fbMailUrl;
 /* ================= 硬件清單（給廠商） ================= */
 function hwCalc(){
   var bb=bboxLocal();
-  var cols=state.rect? state.rect.cols : 0, rows=state.rect? state.rect.rows : 0;
+  var cellCols=state.rect? state.rect.cols : 0, cellRows=state.rect? state.rect.rows : 0;
   var h=state.height||60;
   var wcm=Math.round(bb.w), dcm=Math.round(bb.h);
+  /* 90×90cm 僅為定位格；硬件以一塊 A 板 90×180cm 為最低計量單位。
+     直放：兩個定位格列併一板；橫放：兩個定位格行併一板。B 板折兩塊 A 板。 */
+  var cols, rows, pw, ph, rotated=false;
+  if(cellRows%2===0){ cols=cellCols; rows=cellRows/2; pw=90; ph=180; }
+  else { cols=cellCols/2; rows=cellRows; pw=180; ph=90; rotated=true; }
   var nodes=(cols+1)*(rows+1);
   var lowBox = h<=30;                    /* 30cm 場景：木箱；其餘用 H 管 */
   var boards=cols*rows;
   var bases=nodes;                       /* 螺紋底座：每節點一，共用邊不重複 */
   var boxes = lowBox? nodes : 0;         /* 木箱：落每節點角，共用角只一個 */
-  var hbars = lowBox? 0 : cols*(rows+1); /* H 管：每板兩支，行間共用一支 */
+  var hbars = lowBox? 0 : cols*(rows+1); /* H 管：每板兩支，共邊只算一支 */
   var xb    = lowBox? 0 : cols*rows*2;   /* X 支架：相鄰 H 管之間每跨兩支 */
   var claw4 = Math.max(0,cols-1)*Math.max(0,rows-1);      /* 四板交會 */
   var claw2 = 2*Math.max(0,cols-1)+2*Math.max(0,rows-1)+4;/* 兩板交會＋四角 */
-  var pw = cols? Math.round(bb.w/cols) : 0, ph = rows? Math.round(bb.h/rows) : 0;
-  return {wcm:wcm,dcm:dcm,h:h,cols:cols,rows:rows,boards:boards,pw:pw,ph:ph,
+  return {wcm:wcm,dcm:dcm,h:h,cols:cols,rows:rows,boards:boards,pw:pw,ph:ph,rotated:rotated,
     nodes:nodes,bases:bases,boxes:boxes,hbars:hbars,xb:xb,claw4:claw4,claw2:claw2,lowBox:lowBox,
     crowd:state.crowd.n, people:state.people};
 }
@@ -2155,16 +2159,19 @@ function hwRows(d){
   return [
     {k:'螺紋底座', n:d.bases, note:'每個支撐節點一個；共用邊只算一次，計 '+(d.cols+1)+'×'+(d.rows+1)+' = '+d.nodes+' 點'},
     {k:d.lowBox?'木箱（30cm 專用）':'木箱', n:d.boxes, note:d.lowBox?'落每節點角上，共用角只放一個；30cm 舞台只能木箱，不用 H 管':'高度 '+d.h+'cm，不合 30cm 規範，全用 H 管'},
-    {k:'H 管', n:d.hbars, note:d.lowBox?'30cm 場景不施作':'每塊板兩支，同排共用一支；計 '+d.cols+'×'+(d.rows+1)+' = '+d.hbars+' 支'},
+    {k:'H 管', n:d.hbars, note:d.lowBox?'30cm 場景不施作':'每塊板兩支，跨板共邊只算一支；計 '+d.cols+'×'+(d.rows+1)+' = '+d.hbars+' 支'},
     {k:'X 型支架', n:d.xb, note:d.lowBox?'30cm 場景不施作':'相鄰兩支 H 管之間每跨 2 支；計 '+d.cols+'×'+d.rows+'×2 = '+d.xb+' 支（正規數，勿減）'},
     {k:'四爪雞爪', n:d.claw4, note:'四塊板交會處一顆；計 '+(d.cols-1)+'×'+(d.rows-1)+' = '+d.claw4+' 顆'},
     {k:'兩爪雞爪', n:d.claw2, note:'兩塊板相接處＋四外角；計 2×'+(d.cols-1)+'＋2×'+(d.rows-1)+'＋4 = '+d.claw2+' 顆'}
   ];
 }
+function hwBoardSpec(d){
+  return '單板 90×180cm'+(d.rotated? '（此台橫放 180×90cm）':'')+'，B 板折 2 塊';
+}
 function hwText(){
   var d=hwCalc(), L=hwRows(d);
   var s='舞台硬件清單\n';
-  s+='舞台 '+d.wcm+'×'+d.dcm+'cm（'+chiOf(d.wcm)+'×'+chiOf(d.dcm)+'）· 高 '+d.h+'cm · 板 '+d.cols+'×'+d.rows+'＝'+d.boards+' 塊（單板 '+d.pw+'×'+d.ph+'cm）\n';
+  s+='舞台 '+d.wcm+'×'+d.dcm+'cm（'+chiOf(d.wcm)+'×'+chiOf(d.dcm)+'）· 高 '+d.h+'cm · 板 '+d.cols+'×'+d.rows+'＝'+d.boards+' 塊（'+hwBoardSpec(d)+'）\n';
   s+='預估觀眾 '+d.crowd+' 人 · 同時在台 '+d.people+' 人\n\n';
   L.forEach(function(r){ s+=r.k+'　'+r.n+'\n'; });
   s+='\n註：數量按正規工法計，未含耗損與備品；30cm 場景用木箱、不用 H 管與 X 支架。\n';
@@ -2183,7 +2190,7 @@ function hwOpen(){
   var d=hwCalc(), L=hwRows(d);
   document.getElementById('hwHead').innerHTML=
     '舞台 <b style="color:#e9f0fa">'+d.wcm+'×'+d.dcm+'cm</b>（'+chiOf(d.wcm)+'×'+chiOf(d.dcm)+'）· 高 <b style="color:#e9f0fa">'+d.h+'cm</b><br>'+
-    '板 <b style="color:#e9f0fa">'+d.cols+'×'+d.rows+'＝'+d.boards+' 塊</b>（單板 '+d.pw+'×'+d.ph+'cm）· 預估觀眾 '+d.crowd+' 人 · 同時在台 '+d.people+' 人';
+    '板 <b style="color:#e9f0fa">'+d.cols+'×'+d.rows+'＝'+d.boards+' 塊</b>'+hwBoardSpec(d)+'· 預估觀眾 '+d.crowd+' 人 · 同時在台 '+d.people+' 人';
   var html='<table class="hwtab"><thead><tr><th>項目</th><th style="text-align:right;width:64px">數量</th><th>算法</th></tr></thead><tbody>';
   L.forEach(function(r){
     html+='<tr'+(r.n? '':' class="zero"')+'><td>'+r.k+'</td><td class="n">'+r.n+'</td><td class="note">'+r.note+'</td></tr>';
@@ -2232,7 +2239,7 @@ function hwDocCanvas(){
   x.fillText('舞台 '+d.wcm+' × '+d.dcm+' cm（'+chiOf(d.wcm)+' × '+chiOf(d.dcm)+'）', M, y);
   y+=46;
   x.font='600 27px system-ui,"PingFang TC",sans-serif'; x.fillStyle='#33465c';
-  x.fillText('高度 '+d.h+' cm　·　板 '+d.cols+'×'+d.rows+'＝'+d.boards+' 塊（單板 '+d.pw+'×'+d.ph+'cm）', M, y);
+  x.fillText('高度 '+d.h+' cm　·　板 '+d.cols+'×'+d.rows+'＝'+d.boards+' 塊（'+hwBoardSpec(d)+'）', M, y);
   y+=40;
   x.fillStyle='#4a617a'; x.font='500 25px system-ui,"PingFang TC",sans-serif';
   x.fillText('預估觀眾 '+d.crowd+' 人　·　同時在台 '+d.people+' 人　·　工法 '+(d.lowBox?'木箱（30cm）':'H 管＋X 支架'), M, y);
