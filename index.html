@@ -527,7 +527,7 @@ if(window.__booted) return; window.__booted=true;
 
 var U=90, RAD=Math.PI/180, MERC=40075016.686, S_BASE=44/90, M_PER_DEG=MERC/360;
 /* 版本由 Git 產生：發版時以 V=n.n.n（或環境變數 APP_VER）傳入，手改只此一處 */
-var APP_VER=(typeof V!=='undefined' && V) ? V : 'v3.5.1', APP_DATE='2026-12-01';
+var APP_VER=(typeof V!=='undefined' && V) ? V : 'v3.5.2', APP_DATE='2026-12-01';
 (function(){
   var vt=document.getElementById('verTag');
   if(vt) vt.textContent=APP_VER+' · 地圖';
@@ -2150,9 +2150,10 @@ function hwCalc(){
   var hbars = lowBox? 0 : cols*(rows+1); /* H 管：每板兩支，共邊只算一支 */
   var xb    = lowBox? 0 : cols*rows*2;   /* X 支架：相鄰 H 管之間每跨兩支 */
   var claw4 = Math.max(0,cols-1)*Math.max(0,rows-1);      /* 四板交會 */
-  var claw2 = 2*Math.max(0,cols-1)+2*Math.max(0,rows-1)+4;/* 兩板交會＋四角 */
+  var claw2 = 2*Math.max(0,cols-1)+2*Math.max(0,rows-1);  /* 兩板交會，不含外角 */
+  var claw1 = 4;                                          /* 單爪：四外角各一 */
   return {wcm:wcm,dcm:dcm,h:h,cols:cols,rows:rows,boards:boards,pw:pw,ph:ph,rotated:rotated,
-    nodes:nodes,bases:bases,boxes:boxes,hbars:hbars,xb:xb,claw4:claw4,claw2:claw2,lowBox:lowBox,
+    nodes:nodes,bases:bases,boxes:boxes,hbars:hbars,xb:xb,claw4:claw4,claw2:claw2,claw1:claw1,lowBox:lowBox,
     crowd:state.crowd.n, people:state.people};
 }
 function hwRows(d){
@@ -2162,7 +2163,8 @@ function hwRows(d){
     {k:'H 管', n:d.hbars, note:d.lowBox?'30cm 場景不施作':'每塊板兩支，跨板共邊只算一支；計 '+d.cols+'×'+(d.rows+1)+' = '+d.hbars+' 支'},
     {k:'X 型支架', n:d.xb, note:d.lowBox?'30cm 場景不施作':'相鄰兩支 H 管之間每跨 2 支；計 '+d.cols+'×'+d.rows+'×2 = '+d.xb+' 支（正規數，勿減）'},
     {k:'四爪雞爪', n:d.claw4, note:'四塊板交會處一顆；計 '+(d.cols-1)+'×'+(d.rows-1)+' = '+d.claw4+' 顆'},
-    {k:'兩爪雞爪', n:d.claw2, note:'兩塊板相接處＋四外角；計 2×'+(d.cols-1)+'＋2×'+(d.rows-1)+'＋4 = '+d.claw2+' 顆'}
+    {k:'兩爪雞爪', n:d.claw2, note:'兩塊板相接處，不含四外角；計 2×'+(d.cols-1)+'＋2×'+(d.rows-1)+' = '+d.claw2+' 顆'},
+    {k:'單爪雞爪', n:d.claw1, note:'舞台四個外角各一顆；計 4 顆'}
   ];
 }
 function hwBoardSpec(d){
@@ -2199,7 +2201,7 @@ function hwOpen(){
   document.getElementById('hwBody').innerHTML=html;
   document.getElementById('hwFoot').innerHTML=
     (d.lowBox?'30cm 場景：木箱落節點、共用角只放一個，不施作 H 管與 X 支架。':'60／90cm 場景：木箱不適用，改用 H 管＋X 支架。')+
-    '<br>數量按正規工法計，未含耗損與備品；廠商若減 X 支架或雞爪，屬偷工。';
+    '<br>數量按正規工法計，未含耗損與備品；單爪固定用於四外角，共 4 顆；廠商若減 X 支架或雞爪，屬偷工。';
   document.getElementById('hwMask').classList.add('show');
 }
 function hwClose(){ document.getElementById('hwMask').classList.remove('show'); }
@@ -2291,7 +2293,7 @@ function hwDocCanvas(){
     d.lowBox? '30cm 場景：木箱落節點、共用角只放一個，不施作 H 管與 X 支架。'
             : '60／90cm 場景：木箱不適用，以 H 管＋X 支架承板。',
     '數量按正規工法計，未含耗損與備品；X 支架每跨 2 支、雞爪依節點計，廠商不得減料。',
-    '共用邊只算一次；四板交會用四爪、兩板相接與四外角用兩爪。'
+    '共用邊只算一次；四板交會用四爪、兩板相接用兩爪、四外角用單爪。'
   ];
   notes.forEach(function(t){ x.fillText(t, M, y); y+=32; });
   /* 頁尾 */
