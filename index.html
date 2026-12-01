@@ -565,7 +565,7 @@ if(window.__booted) return; window.__booted=true;
 
 var U=90, RAD=Math.PI/180, MERC=40075016.686, S_BASE=44/90, M_PER_DEG=MERC/360;
 /* 版本由 Git 產生：發版時以 V=n.n.n（或環境變數 APP_VER）傳入，手改只此一處 */
-var APP_VER=(typeof V!=='undefined' && V) ? V : 'v3.10.0', APP_DATE='2026-12-01';
+var APP_VER=(typeof V!=='undefined' && V) ? V : 'v3.10.1', APP_DATE='2026-12-01';
 (function(){
   var vt=document.getElementById('verTag');
   if(vt) vt.textContent=APP_VER+' · 地圖';
@@ -2374,7 +2374,7 @@ function renderHwGeo(){
   var G=hwGeoData();
   el.innerHTML='座標 '+G.coord+'　·　<a href="'+G.url+'" target="_blank" rel="noopener">在 Google 地圖開啟</a>';
 }
-/* ---------- 位置小圖：100 m 見方、中心＝舞台中心、北朝上 ---------- */
+/* ---------- 位置小圖：50 m 見方、中心＝舞台中心、北朝上 ---------- */
 var _locCache={};
 function stageCornerLLs(){
   var b=bboxLocal();
@@ -2386,22 +2386,39 @@ function hwLocCanvas(cb){
   var G=hwGeoData(), bb=bboxLocal();
   var key=[G.lat.toFixed(6),G.lng.toFixed(6),Math.round(bb.w),Math.round(bb.h),Math.round(state.rot)].join('|');
   if(_locCache[key]){ cb(_locCache[key]); return; }
-  var S=420, RANGE=100, Z=19, TS=256, N=Math.pow(2,Z);
-  var mpp=(MERC*Math.cos(G.lat*RAD))/(TS*N);
-  var srcPx=RANGE/mpp, sc=S/srcPx;
-  var cx=(G.lng+180)/360*TS*N;
-  var sn=Math.sin(G.lat*RAD);
-  var cy=(0.5-Math.log((1+sn)/(1-sn))/(4*Math.PI))*TS*N;
-  var sx0=cx-srcPx/2, sy0=cy-srcPx/2;
+  var S=340, RANGE=50, TS=256, t=TILES[state.src]||TILES.esri;
   var c=document.createElement('canvas'); c.width=S; c.height=S;
   var x=c.getContext('2d');
-  x.fillStyle='#111a24'; x.fillRect(0,0,S,S);
-  var t=TILES[state.src]||TILES.esri;
-  var tx0=Math.floor(sx0/TS), tx1=Math.floor((sx0+srcPx)/TS);
-  var ty0=Math.floor(sy0/TS), ty1=Math.floor((sy0+srcPx)/TS);
-  var imgs=[], left=0, fin=false;
+  var mpp, srcPx, sc, sx0, sy0, Z, N, imgs=[], left=0, fin=false, tried=0;
+  function geoms(z){
+    Z=z; N=Math.pow(2,Z);
+    mpp=(MERC*Math.cos(G.lat*RAD))/(TS*N);
+    srcPx=RANGE/mpp; sc=S/srcPx;
+    var cx=(G.lng+180)/360*TS*N;
+    var sn=Math.sin(G.lat*RAD);
+    var cy=(0.5-Math.log((1+sn)/(1-sn))/(4*Math.PI))*TS*N;
+    sx0=cx-srcPx/2; sy0=cy-srcPx/2;
+  }
+  function load(z){
+    geoms(z); imgs=[]; left=0;
+    var tx0=Math.floor(sx0/TS), tx1=Math.floor((sx0+srcPx)/TS);
+    var ty0=Math.floor(sy0/TS), ty1=Math.floor((sy0+srcPx)/TS);
+    for(var tx=tx0;tx<=tx1;tx++) for(var ty=ty0;ty<=ty1;ty++){
+      (function(tx,ty){
+        var o={tx:tx,ty:ty,img:null}; imgs.push(o); left++;
+        var img=new Image(); img.crossOrigin='anonymous';
+        img.onload=function(){ o.img=img; if(--left<=0) finish(); };
+        img.onerror=function(){ if(--left<=0) finish(); };
+        img.src=t.url.replace('{z}',z).replace('{x}',((tx%N)+N)%N).replace('{y}',((ty%N)+N)%N);
+      })(tx,ty);
+    }
+    if(!left) finish();
+  }
   function finish(){
-    if(fin) return; fin=true;
+    if(fin) return;
+    var okN=imgs.filter(function(o){ return o.img && o.img.naturalWidth; }).length;
+    if(!okN && tried<1 && Z>17){ tried++; load(Z-1); return; }
+    fin=true;
     x.fillStyle='#111a24'; x.fillRect(0,0,S,S);
     imgs.forEach(function(o){
       if(o.img && o.img.naturalWidth){
@@ -2421,10 +2438,11 @@ function hwLocCanvas(cb){
     x.fillStyle='rgba(236,90,80,.45)'; x.fill();
     x.strokeStyle='rgba(255,255,255,.9)'; x.lineWidth=5; x.stroke();
     x.strokeStyle='#ff4a3c'; x.lineWidth=2.6; x.stroke();
-    /* 圖幅大、舞台小，另以紅圈與「舞台」標籤點明 */
+    /* 圖幅大、舞台小，另以紅圈點明 */
     x.strokeStyle='#ff4a3c'; x.lineWidth=2.4;
     x.beginPath(); x.arc(S/2,S/2,15,0,Math.PI*2); x.stroke();
-    /* 中心十字 */    x.strokeStyle='rgba(255,255,255,.85)'; x.lineWidth=1.4;
+    /* 中心十字 */
+    x.strokeStyle='rgba(255,255,255,.85)'; x.lineWidth=1.4;
     x.beginPath(); x.moveTo(S/2-9,S/2); x.lineTo(S/2+9,S/2);
     x.moveTo(S/2,S/2-9); x.lineTo(S/2,S/2+9); x.stroke();
     /* 觀眾側（舞台前方＝local +y） */
@@ -2464,17 +2482,8 @@ function hwLocCanvas(cb){
     x.strokeRect(.5,.5,S-1,S-1);
     _locCache[key]=c; cb(c);
   }
-  for(var tx=tx0;tx<=tx1;tx++) for(var ty=ty0;ty<=ty1;ty++){
-    (function(tx,ty){
-      var o={tx:tx,ty:ty,img:null}; imgs.push(o); left++;
-      var img=new Image(); img.crossOrigin='anonymous';
-      img.onload=function(){ o.img=img; if(--left<=0) finish(); };
-      img.onerror=function(){ if(--left<=0) finish(); };
-      img.src=t.url.replace('{z}',Z).replace('{x}',((tx%N)+N)%N).replace('{y}',((ty%N)+N)%N);
-    })(tx,ty);
-  }
-  if(!left) finish();
-  setTimeout(finish, 4000);
+  load(nativeZoom());
+  setTimeout(finish, 5000);
 }
 function fetchAddr(silent){
   var G=hwGeoData(), btn=document.getElementById('hwGeoBtn');
@@ -2663,13 +2672,13 @@ function hwDocCanvas(loc){
     '共用邊只算一次；四板交會用四爪、兩板相接用兩爪、四外角用單爪。'
   ];
   notes.forEach(function(t){ x.fillText(t, M, y); y+=32; });
-  /* 位置小圖：100 m 見方、中心＝舞台中心、北朝上 */
+  /* 位置小圖：50 m 見方、中心＝舞台中心、北朝上 */
   if(loc){
     y+=26;
     var avail=H-78-y-40;
-    var LW=Math.max(230, Math.min(404, avail));
+    var LW=Math.max(230, Math.min(340, avail));
     x.fillStyle='#33465c'; x.font='600 23px system-ui,"PingFang TC",sans-serif';
-    x.fillText('位置圖　100 × 100 m（北朝上 · 中心＝舞台中心）', M, y);
+    x.fillText('位置圖　50 × 50 m（北朝上 · 中心＝舞台中心）', M, y);
     y+=14;
     x.drawImage(loc, M, y, LW, LW);
     x.strokeStyle='#b9c6d3'; x.lineWidth=1.2; x.strokeRect(M+.5, y+.5, LW, LW);
@@ -2678,7 +2687,7 @@ function hwDocCanvas(loc){
     x.fillText('圖例與定位', TX, TY);
     var leg=[
       ['#ff4a3c','紅框＝舞台 '+d.wcm+' × '+d.dcm+' cm（依實際擺向）'],
-      ['#ff4a3c','紅圈＝舞台所在（圖幅 100 m 中寬僅約 '+Math.max(6,Math.round(d.wcm/10000*loc.width))+' px）'],
+      ['#ff4a3c','紅圈＝舞台所在（圖幅 50 m 中寬約 '+Math.max(6,Math.round(d.wcm/5000*loc.width))+' px）'],
       ['#ffd166','黃箭＝觀眾側（舞台前方），依實際擺向'],
       ['#ffffff','十字＝舞台中心，亦為本圖中心'],
       ['#ffffff','N 朝上為正北；左下比例尺 20 m'],
