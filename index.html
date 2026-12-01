@@ -170,6 +170,13 @@ input[type=range]{width:100%;accent-color:#f2b95e}
 .fbmask.show{display:grid}
 .hwbox{width:min(560px,94vw)!important}
 .hwhead{font-size:11.5px;color:#93a7bd;line-height:1.7;margin-bottom:10px}
+.hwmeta{display:flex;gap:8px;margin:0 0 10px}
+.hwmeta input{flex:1;min-width:0;background:#0b141f;border:1px solid #22303f;border-radius:8px;
+  color:#e9f0fa;padding:7px 9px;font-family:inherit;font-size:12px;outline:none}
+.hwmeta input:focus{border-color:rgba(242,185,94,.55)}
+.hwtab td.spec{color:#9fb3c8;font-size:11.5px;white-space:nowrap}
+.hwtab td.n .u{font-size:10px;color:#8fa4bb;margin-left:2px;font-weight:500;font-family:inherit}
+@media(max-width:560px){ .hwtab th.spec,.hwtab td.spec{display:none} }
 .hwscroll{max-height:min(52vh,430px);overflow:auto;border:1px solid #22303f;border-radius:9px}
 .hwtab{width:100%;border-collapse:collapse;font-size:12.5px}
 .hwtab th,.hwtab td{padding:7px 9px;border-bottom:1px solid #1c2937;text-align:left}
@@ -469,6 +476,10 @@ input[type=range]{width:100%;accent-color:#f2b95e}
     <div class="fbbox hwbox">
       <h3>舞台硬件清單</h3>
       <div class="hwhead" id="hwHead"></div>
+      <div class="hwmeta">
+        <input id="hwName" placeholder="活動／案名（可留白）" autocomplete="off">
+        <input id="hwSite" placeholder="地點（可留白）" autocomplete="off">
+      </div>
       <div class="hwscroll" id="hwBody"></div>
       <div class="hwfoot" id="hwFoot"></div>
       <div class="fbact">
@@ -527,7 +538,7 @@ if(window.__booted) return; window.__booted=true;
 
 var U=90, RAD=Math.PI/180, MERC=40075016.686, S_BASE=44/90, M_PER_DEG=MERC/360;
 /* 版本由 Git 產生：發版時以 V=n.n.n（或環境變數 APP_VER）傳入，手改只此一處 */
-var APP_VER=(typeof V!=='undefined' && V) ? V : 'v3.6.0', APP_DATE='2026-12-01';
+var APP_VER=(typeof V!=='undefined' && V) ? V : 'v3.7.0', APP_DATE='2026-12-01';
 (function(){
   var vt=document.getElementById('verTag');
   if(vt) vt.textContent=APP_VER+' · 地圖';
@@ -738,12 +749,14 @@ function drawTiles(){                  /* 以 bearing 為軸旋轉整層底圖 *
     if(ux<minX)minX=ux; if(ux>maxX)maxX=ux;
     if(uy<minY)minY=uy; if(uy>maxY)maxY=uy;
   });
-  var x0=Math.floor((minX+ox)/ts)-1, x1=Math.floor((maxX+ox)/ts)+1;
-  var y0=Math.floor((minY+oy)/ts)-1, y1=Math.floor((maxY+oy)/ts)+1;
+  var x0=Math.floor((minX+ox)/ts)-2, x1=Math.floor((maxX+ox)/ts)+2;
+  var y0=Math.floor((minY+oy)/ts)-2, y1=Math.floor((maxY+oy)/ts)+2;
   var n=Math.pow(2,zEff);
-  if((x1-x0+1)*(y1-y0+1)>460) return;
+  if((x1-x0+1)*(y1-y0+1)>700) return;
   ctx.imageSmoothingEnabled=true;
   ctx.save();
+  /* 先鋪深色底，旋轉時四角不至露出頁面白底 */
+  ctx.fillStyle='#0b1219'; ctx.fillRect(0,0,VW,VH);
   ctx.translate(P.x,P.y); ctx.rotate(beta); ctx.translate(-P.x,-P.y);
   for(var x=x0;x<=x1;x++){
     for(var y=y0;y<=y1;y++){
@@ -2174,35 +2187,48 @@ function hwCalc(){
 }
 function hwRows(d){
   return [
-    {k:'B 板（180×180cm）', n:d.countB, note:'依目前舞台實際配置，整板計量，不折成 A 板'},
-    {k:'A 板（90×180cm）', n:d.countA, note:'用於窄邊、補邊或自訂配置；橫放亦為同一板件'},
-    {k:'螺紋底座', n:d.bases, note:'依實際板角去重，每個支撐節點一個，計 '+d.nodes+' 點'},
-    {k:d.lowBox?'木箱（30cm 專用）':'木箱', n:d.boxes, note:d.lowBox?'落每節點角上，共用角只放一個；30cm 舞台只能木箱，不用 H 管':'高度 '+d.h+'cm，不合 30cm 規範，全用 H 管'},
-    {k:'H 管', n:d.hbars, note:d.lowBox?'30cm 場景不施作':'沿板件長邊各一支，同向共邊只算一支；計 2×'+d.boards+'−共用 '+d.sharedH+' = '+d.hbars+' 支'},
-    {k:'X 型支架', n:d.xb, note:d.lowBox?'30cm 場景不施作':'每塊板之兩支 H 管間用 2 支；計 '+d.boards+'×2 = '+d.xb+' 支（正規數，勿減）'},
-    {k:'四爪雞爪', n:d.claw4, note:'四塊板交會之節點各一顆，計 '+d.claw4+' 顆'},
-    {k:'兩爪雞爪', n:d.claw2, note:'兩板相接節點各一顆；T 型接點另配一顆，計 '+d.claw2+' 顆'},
-    {k:'單爪雞爪', n:d.claw1, note:'外角單板節點各一顆；矩形四外角共 4 顆，此台計 '+d.claw1+' 顆'}
+    {k:'B 板', spec:'180×180cm', u:'塊', n:d.countB, note:'依目前舞台實際配置，整板計量，不折成 A 板'},
+    {k:'A 板', spec:'90×180cm', u:'塊', n:d.countA, note:'用於窄邊、補邊或自訂配置；橫放亦為同一板件'},
+    {k:'螺紋底座', spec:'可調腳', u:'個', n:d.bases, note:'依實際板角去重，每個支撐節點一個，計 '+d.nodes+' 點'+(d.lowBox?'；30cm 以底座調平木箱，故與木箱並列':'')},
+    {k:'木箱', spec:d.lowBox?'30cm 箱':'不適用', u:'個', n:d.boxes, note:d.lowBox?'落每節點角上，共用角只放一個；30cm 舞台只能木箱，不用 H 管':'高度 '+d.h+'cm，不合 30cm 規範，全用 H 管'},
+    {k:'H 管', spec:d.lowBox?'不施作':'180cm 管', u:'支', n:d.hbars, note:d.lowBox?'30cm 場景不施作':'沿板件長邊各一支，同向共邊只算一支；計 2×'+d.boards+'−共用 '+d.sharedH+' = '+d.hbars+' 支'},
+    {k:'X 型支架', spec:d.lowBox?'不施作':'60／90cm 用', u:'支', n:d.xb, note:d.lowBox?'30cm 場景不施作':'每塊板之兩支 H 管間用 2 支；計 '+d.boards+'×2 = '+d.xb+' 支（正規數，勿減）'},
+    {k:'四爪雞爪', spec:'四爪', u:'顆', n:d.claw4, note:'四塊板交會之節點各一顆，計 '+d.claw4+' 顆'},
+    {k:'兩爪雞爪', spec:'兩爪', u:'顆', n:d.claw2, note:'兩板相接節點各一顆；T 型接點另配一顆，計 '+d.claw2+' 顆'},
+    {k:'單爪雞爪', spec:'單爪', u:'顆', n:d.claw1, note:'外角單板節點各一顆；矩形四外角共 4 顆，此台計 '+d.claw1+' 顆'}
   ];
 }
 function hwBoardSpec(d){
   return 'B 板 180×180cm × '+d.countB+'；A 板 90×180cm × '+d.countA;
 }
+function hwMeta(){
+  var n=document.getElementById('hwName'), s=document.getElementById('hwSite');
+  return {name:((n&&n.value)||'').trim(), site:((s&&s.value)||'').trim()};
+}
+function hwFileBase(){
+  var m=hwMeta(), d=new Date(), ds=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
+  var base='舞台硬件清單'+(m.name? '_'+m.name.replace(/[\\/:*?"<>|\s]+/g,'') : '')+'_'+ds;
+  return base;
+}
 function hwText(){
-  var d=hwCalc(), L=hwRows(d);
+  var d=hwCalc(), L=hwRows(d), M=hwMeta();
   var s='舞台硬件清單\n';
+  if(M.name) s+='案名：'+M.name+'\n';
+  if(M.site) s+='地點：'+M.site+'\n';
   s+='舞台 '+d.wcm+'×'+d.dcm+'cm（'+chiOf(d.wcm)+'×'+chiOf(d.dcm)+'）· 高 '+d.h+'cm · 板共 '+d.boards+' 塊（'+hwBoardSpec(d)+'）\n';
   s+='預估觀眾 '+d.crowd+' 人 · 同時在台 '+d.people+' 人\n\n';
-  L.forEach(function(r){ s+=r.k+'　'+r.n+'\n'; });
+  L.forEach(function(r){ s+=r.k+'（'+r.spec+'）　'+r.n+' '+r.u+'\n'; });
   s+='\n註：數量按正規工法計，未含耗損與備品；30cm 場景用木箱、不用 H 管與 X 支架。\n';
   return s;
 }
 function hwCsvText(){
-  var d=hwCalc(), L=hwRows(d);
-  var out='項目,數量,說明\n';
-  out+='舞台尺寸,'+d.wcm+'x'+d.dcm+'cm,高'+d.h+'cm；板共'+d.boards+'塊（'+hwBoardSpec(d)+'）\n';
-  L.forEach(function(r){ out+=r.k+','+r.n+',"'+r.note.replace(/"/g,'')+'"\n'; });
-  out+='預估觀眾,'+d.crowd+'人,\n同時在台,'+d.people+'人,\n';
+  var d=hwCalc(), L=hwRows(d), M=hwMeta();
+  var out='項目,規格,數量,單位,說明\n';
+  out+='舞台尺寸,'+d.wcm+'x'+d.dcm+'cm,'+d.boards+',塊,高'+d.h+'cm（'+hwBoardSpec(d)+'）\n';
+  L.forEach(function(r){ out+=r.k+','+r.spec+','+r.n+','+r.u+',"'+r.note.replace(/"/g,'')+'"\n'; });
+  out+='預估觀眾,,,'+d.crowd+',人\n同時在台,,,'+d.people+',人\n';
+  if(M.name) out+='案名,'+M.name+',,,\n';
+  if(M.site) out+='地點,'+M.site+',,,\n';
   return out;
 }
 function hwOpen(){
@@ -2211,19 +2237,24 @@ function hwOpen(){
   document.getElementById('hwHead').innerHTML=
     '舞台 <b style="color:#e9f0fa">'+d.wcm+'×'+d.dcm+'cm</b>（'+chiOf(d.wcm)+'×'+chiOf(d.dcm)+'）· 高 <b style="color:#e9f0fa">'+d.h+'cm</b><br>'+
     '板共 <b style="color:#e9f0fa">'+d.boards+' 塊</b>（'+hwBoardSpec(d)+'）· 預估觀眾 '+d.crowd+' 人 · 同時在台 '+d.people+' 人';
-  var html='<table class="hwtab"><thead><tr><th>項目</th><th style="text-align:right;width:64px">數量</th><th>算法</th></tr></thead><tbody>';
+  var html='<table class="hwtab"><thead><tr><th>項目</th><th class="spec">規格</th><th style="text-align:right;width:64px">數量</th><th>算法</th></tr></thead><tbody>';
   L.forEach(function(r){
-    html+='<tr'+(r.n? '':' class="zero"')+'><td>'+r.k+'</td><td class="n">'+r.n+'</td><td class="note">'+r.note+'</td></tr>';
+    html+='<tr'+(r.n? '':' class="zero"')+'><td>'+r.k+'</td><td class="spec">'+r.spec+'</td><td class="n">'+r.n+'<span class="u">'+r.u+'</span></td><td class="note">'+r.note+'</td></tr>';
   });
   html+='</tbody></table>';
   document.getElementById('hwBody').innerHTML=html;
   document.getElementById('hwFoot').innerHTML=
     (d.lowBox?'30cm 場景：木箱落節點、共用角只放一個，不施作 H 管與 X 支架。':'60／90cm 場景：木箱不適用，改用 H 管＋X 支架。')+
     '<br>數量按正規工法計，未含耗損與備品；單爪固定用於四外角，共 4 顆；廠商若減 X 支架或雞爪，屬偷工。';
+  var nmEl=document.getElementById('hwName'), stEl=document.getElementById('hwSite');
+  if(nmEl) nmEl.value=state.name||'';
+  if(stEl) stEl.value=state.site||'';
   document.getElementById('hwMask').classList.add('show');
 }
 function hwClose(){ document.getElementById('hwMask').classList.remove('show'); }
 on('hwBtn','click',hwOpen);
+on('hwName','input',function(e){ state.name=e.target.value; });
+on('hwSite','input',function(e){ state.site=e.target.value; });
 on('hwClose','click',hwClose);
 on('hwMask','click',function(e){ if(e.target.id==='hwMask') hwClose(); });
 on('hwCopy','click',function(){
@@ -2253,8 +2284,14 @@ function hwDocCanvas(){
   x.fillText(dstr, W-M, 78);
   x.fillText('舞台計算器 '+APP_VER, W-M, 124);
   x.textAlign='left';
+  /* 案名／地點（有填才印） */
+  var MT=hwMeta(), y=232;
+  if(MT.name || MT.site){
+    x.fillStyle='#4a617a'; x.font='500 23px system-ui,"PingFang TC",sans-serif';
+    x.fillText([MT.name, MT.site].filter(Boolean).join('　·　'), M, 214);
+    y=266;
+  }
   /* 舞台概要 */
-  var y=232;
   x.fillStyle='#0e1726'; x.font='700 33px system-ui,"PingFang TC",sans-serif';
   x.fillText('舞台 '+d.wcm+' × '+d.dcm+' cm（'+chiOf(d.wcm)+' × '+chiOf(d.dcm)+'）', M, y);
   y+=46;
@@ -2265,12 +2302,14 @@ function hwDocCanvas(){
   x.fillText('預估觀眾 '+d.crowd+' 人　·　同時在台 '+d.people+' 人　·　工法 '+(d.lowBox?'木箱（30cm）':'H 管＋X 支架'), M, y);
   /* 表格 */
   y+=44;
+  var tableTop=y;
   var headH=52, rowPad=18;
   x.fillStyle='#eef2f7'; x.fillRect(M,y,CW,headH);
   x.fillStyle='#33465c'; x.font='700 24px system-ui,"PingFang TC",sans-serif';
   x.fillText('項目', M+18, y+34);
-  x.textAlign='right'; x.fillText('數量', M+360, y+34);
-  x.textAlign='left'; x.fillText('算法與說明', M+402, y+34);
+  x.fillText('規格', M+318, y+34);
+  x.textAlign='right'; x.fillText('數量', M+498, y+34);
+  x.textAlign='left'; x.fillText('算法與說明', M+532, y+34);
   y+=headH;
   function wrap(txt, maxW, font){
     x.font=font;
@@ -2285,24 +2324,27 @@ function hwDocCanvas(){
   }
   L.forEach(function(r,idx){
     var fNote='400 22px system-ui,"PingFang TC",sans-serif';
-    var lines=wrap(r.note, CW-402-18, fNote);
+    var lines=wrap(r.note, CW-532-18, fNote);
     var rh=Math.max(64, 18+lines.length*30+rowPad);
     if(idx%2===1){ x.fillStyle='#fafbfd'; x.fillRect(M,y,CW,rh); }
     x.fillStyle='#0e1726'; x.font='600 27px system-ui,"PingFang TC",sans-serif';
     x.fillText(r.k, M+18, y+40);
+    x.fillStyle='#4a617a'; var sf=21;
+    x.font='500 '+sf+'px system-ui,"PingFang TC",sans-serif';
+    while(x.measureText(r.spec).width>200 && sf>14){ sf--; x.font='500 '+sf+'px system-ui,"PingFang TC",sans-serif'; }
+    x.fillText(r.spec, M+318, y+38);
     x.textAlign='right';
     x.fillStyle=r.n? '#a8651a' : '#9aa7b5'; x.font='700 34px "SF Mono",Menlo,monospace';
-    x.fillText(String(r.n), M+360, y+42);
+    x.fillText(String(r.n), M+498, y+42);
     x.textAlign='left';
     x.fillStyle='#5a6f86'; x.font=fNote;
-    lines.forEach(function(ln,i){ x.fillText(ln, M+402, y+34+i*30); });
+    lines.forEach(function(ln,i){ x.fillText(ln, M+532, y+34+i*30); });
     y+=rh;
     x.strokeStyle='#dde4ec'; x.lineWidth=1;
     x.beginPath(); x.moveTo(M,y+.5); x.lineTo(M+CW,y+.5); x.stroke();
   });
   /* 外框 */
   x.strokeStyle='#b9c6d3'; x.lineWidth=1.4;
-  var tableTop=232+46+40+44;
   x.strokeRect(M, tableTop, CW, y-tableTop);
   /* 備註 */
   y+=44;
@@ -2363,12 +2405,12 @@ function hwPdfBlob(canvas){
 on('hwPng','click',function(){
   if(!hasStage()){ toast('請先建立舞台'); return; }
   hwDocCanvas().toBlob(function(b){
-    if(b){ hwDl(b,'舞台硬件清單_'+Date.now()+'.png'); toast('PNG 已下載'); }
+    if(b){ hwDl(b,hwFileBase()+'.png'); toast('PNG 已下載'); }
   },'image/png');
 });
 on('hwPdf','click',function(){
   if(!hasStage()){ toast('請先建立舞台'); return; }
-  hwDl(hwPdfBlob(hwDocCanvas()),'舞台硬件清單_'+Date.now()+'.pdf');
+  hwDl(hwPdfBlob(hwDocCanvas()),hwFileBase()+'.pdf');
   toast('PDF 已下載');
 });
 
