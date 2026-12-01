@@ -185,6 +185,9 @@ input[type=range]{width:100%;accent-color:#f2b95e}
 .hwmeta input{flex:1;min-width:0;background:#0b141f;border:1px solid #22303f;border-radius:8px;
   color:#e9f0fa;padding:7px 9px;font-family:inherit;font-size:12px;outline:none}
 .hwmeta input:focus{border-color:rgba(242,185,94,.55)}
+.hwmeta .nbtn{flex:none;white-space:nowrap;padding:7px 10px;font-size:12px}
+.hwgeo{font-size:11px;color:#7e93aa;line-height:1.7;margin:-2px 0 10px;word-break:break-all}
+.hwgeo a{color:#7fe0d2;text-decoration:none;border-bottom:1px dotted rgba(127,224,210,.6)}
 .hwtab td.spec{color:#9fb3c8;font-size:11.5px;white-space:nowrap}
 .hwtab td.n .u{font-size:10px;color:#8fa4bb;margin-left:2px;font-weight:500;font-family:inherit}
 @media(max-width:560px){ .hwtab th.spec,.hwtab td.spec{display:none} }
@@ -498,8 +501,12 @@ input[type=range]{width:100%;accent-color:#f2b95e}
       <div class="hwhead" id="hwHead"></div>
       <div class="hwmeta">
         <input id="hwName" placeholder="活動／案名（可留白）" autocomplete="off">
-        <input id="hwSite" placeholder="地點（可留白）" autocomplete="off">
       </div>
+      <div class="hwmeta">
+        <input id="hwSite" placeholder="地點／地址（可留白，或按右鈕取地圖位置）" autocomplete="off">
+        <button class="btn nbtn" id="hwGeoBtn" title="以舞台中心反查地址">📍 取址</button>
+      </div>
+      <div class="hwgeo" id="hwGeo"></div>
       <div class="hwscroll" id="hwBody"></div>
       <div class="hwfoot" id="hwFoot"></div>
       <div class="fbact">
@@ -558,7 +565,7 @@ if(window.__booted) return; window.__booted=true;
 
 var U=90, RAD=Math.PI/180, MERC=40075016.686, S_BASE=44/90, M_PER_DEG=MERC/360;
 /* 版本由 Git 產生：發版時以 V=n.n.n（或環境變數 APP_VER）傳入，手改只此一處 */
-var APP_VER=(typeof V!=='undefined' && V) ? V : 'v3.8.1', APP_DATE='2026-12-01';
+var APP_VER=(typeof V!=='undefined' && V) ? V : 'v3.9.0', APP_DATE='2026-12-01';
 (function(){
   var vt=document.getElementById('verTag');
   if(vt) vt.textContent=APP_VER+' · 地圖';
@@ -2350,16 +2357,54 @@ function hwMeta(){
   var n=document.getElementById('hwName'), s=document.getElementById('hwSite');
   return {name:((n&&n.value)||'').trim(), site:((s&&s.value)||'').trim()};
 }
+/* 舞台中心經緯度與 Google 地圖連結 */
+function stageCenterLL(){
+  var bb=bboxLocal();
+  var w=localToWorld(bb.x+bb.w/2, bb.y+bb.h/2);
+  return cmToLL(w.x,w.y);
+}
+function hwGeoData(){
+  var ll=stageCenterLL(), lat=ll[0], lng=ll[1];
+  var q=lat.toFixed(6)+','+lng.toFixed(6);
+  return {lat:lat, lng:lng, coord:q, url:'https://maps.google.com/?q='+q, short:'maps.google.com/?q='+q};
+}
+function renderHwGeo(){
+  var el=document.getElementById('hwGeo');
+  if(!el) return;
+  var G=hwGeoData();
+  el.innerHTML='座標 '+G.coord+'　·　<a href="'+G.url+'" target="_blank" rel="noopener">在 Google 地圖開啟</a>';
+}
+function fetchAddr(silent){
+  var G=hwGeoData(), btn=document.getElementById('hwGeoBtn');
+  if(!btn) return;
+  var old=btn.textContent;
+  btn.textContent='查詢中…'; btn.disabled=true;
+  var u='https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?f=json&langCode=zh-TW&location='+G.lng.toFixed(6)+','+G.lat.toFixed(6);
+  fetch(u).then(function(r){ return r.json(); }).then(function(j){
+    var a=j&&j.address&&(j.address.LongLabel||j.address.Match_addr);
+    if(a){
+      a=String(a).replace(/,\s*\d{3,6}\s*$/,'').replace(/\s+/g,' ').trim();
+      var el=document.getElementById('hwSite');
+      el.value=a; state.site=a;
+      if(!silent) toast('已填入地址');
+    } else if(!silent) toast('查無地址，請手填', true);
+  }).catch(function(){ if(!silent) toast('取址失敗，請手填', true); })
+    .then(function(){ btn.textContent=old; btn.disabled=false; });
+}
 function hwFileBase(){
-  var m=hwMeta(), d=new Date(), ds=d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0');
-  var base='舞台硬件清單'+(m.name? '_'+m.name.replace(/[\\/:*?"<>|\s]+/g,'') : '')+'_'+ds;
-  return base;
+  var d=hwCalc(), M=hwMeta(), t=new Date();
+  var ds=t.getFullYear()+String(t.getMonth()+1).padStart(2,'0')+String(t.getDate()).padStart(2,'0')
+        +'-'+String(t.getHours()).padStart(2,'0')+String(t.getMinutes()).padStart(2,'0');
+  var where=(M.site||'').replace(/[\\/:*?"<>|\s]+/g,'').slice(0,14) || ('地圖'+d.wcm+'x'+d.dcm);
+  return '舞台硬件清單_'+ds+'_'+where+'_'+d.wcm+'x'+d.dcm+'cm';
 }
 function hwText(){
-  var d=hwCalc(), L=hwRows(d), M=hwMeta();
+  var d=hwCalc(), L=hwRows(d), M=hwMeta(), G=hwGeoData();
   var s='舞台硬件清單\n';
   if(M.name) s+='案名：'+M.name+'\n';
-  if(M.site) s+='地點：'+M.site+'\n';
+  s+='地點：'+(M.site||'（未填，見座標）')+'\n';
+  s+='座標：'+G.coord+'\n';
+  s+='Google 地圖：'+G.url+'\n';
   s+='舞台 '+d.wcm+'×'+d.dcm+'cm（'+chiOf(d.wcm)+'×'+chiOf(d.dcm)+'）· 高 '+d.h+'cm · 板共 '+d.boards+' 塊（'+hwBoardSpec(d)+'）\n';
   s+='預估觀眾 '+d.crowd+' 人 · 同時在台 '+d.people+' 人\n\n';
   L.forEach(function(r){ s+=r.k+'（'+r.spec+'）　'+r.n+' '+r.u+'\n'; });
@@ -2367,13 +2412,13 @@ function hwText(){
   return s;
 }
 function hwCsvText(){
-  var d=hwCalc(), L=hwRows(d), M=hwMeta();
+  var d=hwCalc(), L=hwRows(d), M=hwMeta(), G=hwGeoData();
   var out='項目,規格,數量,單位,說明\n';
   out+='舞台尺寸,'+d.wcm+'x'+d.dcm+'cm,'+d.boards+',塊,高'+d.h+'cm（'+hwBoardSpec(d)+'）\n';
   L.forEach(function(r){ out+=r.k+','+r.spec+','+r.n+','+r.u+',"'+r.note.replace(/"/g,'')+'"\n'; });
   out+='預估觀眾,,,'+d.crowd+',人\n同時在台,,,'+d.people+',人\n';
   if(M.name) out+='案名,'+M.name+',,,\n';
-  if(M.site) out+='地點,'+M.site+',,,\n';
+  out+='地點,"'+(M.site||'')+'",,,\n座標,'+G.coord+',,,\nGoogle 地圖,'+G.url+',,,\n';
   return out;
 }
 function hwOpen(){
@@ -2394,7 +2439,9 @@ function hwOpen(){
   var nmEl=document.getElementById('hwName'), stEl=document.getElementById('hwSite');
   if(nmEl) nmEl.value=state.name||'';
   if(stEl) stEl.value=state.site||'';
+  renderHwGeo();
   document.getElementById('hwMask').classList.add('show');
+  if(!state.site) setTimeout(function(){ if(!state.site && navigator.onLine) fetchAddr(true); },80);
 }
 function hwClose(){ document.getElementById('hwMask').classList.remove('show'); }
 on('hwBtn','click',hwOpen);
@@ -2402,6 +2449,7 @@ on('noteOk','click',function(){ closeNote(true); });
 on('noteDel','click',function(){ document.getElementById('noteText').value=''; closeNote(true); });
 on('hwName','input',function(e){ state.name=e.target.value; });
 on('hwSite','input',function(e){ state.site=e.target.value; });
+on('hwGeoBtn','click',fetchAddr);
 on('hwClose','click',hwClose);
 on('hwMask','click',function(e){ if(e.target.id==='hwMask') hwClose(); });
 on('hwCopy','click',function(){
@@ -2432,10 +2480,10 @@ function hwDocCanvas(){
   x.fillText('舞台計算器 '+APP_VER, W-M, 124);
   x.textAlign='left';
   /* 案名／地點（有填才印） */
-  var MT=hwMeta(), y=232;
-  if(MT.name || MT.site){
+  var MT=hwMeta(), GE=hwGeoData(), y=232;
+  if(MT.name){
     x.fillStyle='#4a617a'; x.font='500 23px system-ui,"PingFang TC",sans-serif';
-    x.fillText([MT.name, MT.site].filter(Boolean).join('　·　'), M, 214);
+    x.fillText('案名　'+MT.name, M, 214);
     y=266;
   }
   /* 舞台概要 */
@@ -2447,6 +2495,15 @@ function hwDocCanvas(){
   y+=40;
   x.fillStyle='#4a617a'; x.font='500 25px system-ui,"PingFang TC",sans-serif';
   x.fillText('預估觀眾 '+d.crowd+' 人　·　同時在台 '+d.people+' 人　·　工法 '+(d.lowBox?'木箱（30cm）':'H 管＋X 支架'), M, y);
+  /* 地點與座標（依舞台中心經緯度） */
+  y+=34;
+  x.fillStyle='#33465c'; x.font='600 23px system-ui,"PingFang TC",sans-serif';
+  var siteTxt='地點　'+(MT.site || '（未填，依下列座標定位）');
+  var sLines=wrap(siteTxt, CW, '600 23px system-ui,"PingFang TC",sans-serif');
+  sLines.forEach(function(ln,i){ x.fillText(ln, M, y+i*30); });
+  y+=30*(sLines.length-1)+30;
+  x.fillStyle='#4a617a'; x.font='500 21px system-ui,"PingFang TC",sans-serif';
+  x.fillText('座標 '+GE.coord+'　·　Google 地圖 '+GE.short, M, y);
   /* 表格 */
   y+=44;
   var tableTop=y;
