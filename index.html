@@ -250,7 +250,7 @@ input[type=range]{width:100%;accent-color:#f2b95e}
   body.panel-open aside{transform:none}
   body.panel-open .scrim{display:block}
   #menuBtn{
-    display:flex;align-items:center;justify-content:center;position:fixed;z-index:70;
+    display:flex;align-items:center;justify-content:center;position:fixed;z-index:520;
     left:12px;bottom:calc(16px + env(safe-area-inset-bottom));
     width:52px;height:52px;border-radius:16px;font-size:22px;line-height:1;
     background:linear-gradient(160deg,#1b2738,#0f1724);color:#f2b95e;
@@ -558,7 +558,7 @@ if(window.__booted) return; window.__booted=true;
 
 var U=90, RAD=Math.PI/180, MERC=40075016.686, S_BASE=44/90, M_PER_DEG=MERC/360;
 /* 版本由 Git 產生：發版時以 V=n.n.n（或環境變數 APP_VER）傳入，手改只此一處 */
-var APP_VER=(typeof V!=='undefined' && V) ? V : 'v3.8.0', APP_DATE='2026-12-01';
+var APP_VER=(typeof V!=='undefined' && V) ? V : 'v3.8.1', APP_DATE='2026-12-01';
 (function(){
   var vt=document.getElementById('verTag');
   if(vt) vt.textContent=APP_VER+' · 地圖';
