@@ -565,7 +565,7 @@ if(window.__booted) return; window.__booted=true;
 
 var U=90, RAD=Math.PI/180, MERC=40075016.686, S_BASE=44/90, M_PER_DEG=MERC/360;
 /* 版本由 Git 產生：發版時以 V=n.n.n（或環境變數 APP_VER）傳入，手改只此一處 */
-var APP_VER=(typeof V!=='undefined' && V) ? V : 'v3.9.0', APP_DATE='2026-12-01';
+var APP_VER=(typeof V!=='undefined' && V) ? V : 'v3.10.0', APP_DATE='2026-12-01';
 (function(){
   var vt=document.getElementById('verTag');
   if(vt) vt.textContent=APP_VER+' · 地圖';
@@ -2374,6 +2374,108 @@ function renderHwGeo(){
   var G=hwGeoData();
   el.innerHTML='座標 '+G.coord+'　·　<a href="'+G.url+'" target="_blank" rel="noopener">在 Google 地圖開啟</a>';
 }
+/* ---------- 位置小圖：100 m 見方、中心＝舞台中心、北朝上 ---------- */
+var _locCache={};
+function stageCornerLLs(){
+  var b=bboxLocal();
+  return [[b.x,b.y],[b.x+b.w,b.y],[b.x+b.w,b.y+b.h],[b.x,b.y+b.h]].map(function(p){
+    var w=localToWorld(p[0],p[1]); return cmToLL(w.x,w.y);
+  });
+}
+function hwLocCanvas(cb){
+  var G=hwGeoData(), bb=bboxLocal();
+  var key=[G.lat.toFixed(6),G.lng.toFixed(6),Math.round(bb.w),Math.round(bb.h),Math.round(state.rot)].join('|');
+  if(_locCache[key]){ cb(_locCache[key]); return; }
+  var S=420, RANGE=100, Z=19, TS=256, N=Math.pow(2,Z);
+  var mpp=(MERC*Math.cos(G.lat*RAD))/(TS*N);
+  var srcPx=RANGE/mpp, sc=S/srcPx;
+  var cx=(G.lng+180)/360*TS*N;
+  var sn=Math.sin(G.lat*RAD);
+  var cy=(0.5-Math.log((1+sn)/(1-sn))/(4*Math.PI))*TS*N;
+  var sx0=cx-srcPx/2, sy0=cy-srcPx/2;
+  var c=document.createElement('canvas'); c.width=S; c.height=S;
+  var x=c.getContext('2d');
+  x.fillStyle='#111a24'; x.fillRect(0,0,S,S);
+  var t=TILES[state.src]||TILES.esri;
+  var tx0=Math.floor(sx0/TS), tx1=Math.floor((sx0+srcPx)/TS);
+  var ty0=Math.floor(sy0/TS), ty1=Math.floor((sy0+srcPx)/TS);
+  var imgs=[], left=0, fin=false;
+  function finish(){
+    if(fin) return; fin=true;
+    x.fillStyle='#111a24'; x.fillRect(0,0,S,S);
+    imgs.forEach(function(o){
+      if(o.img && o.img.naturalWidth){
+        x.drawImage(o.img, (o.tx*TS-sx0)*sc, (o.ty*TS-sy0)*sc, TS*sc+0.6, TS*sc+0.6);
+      }
+    });
+    /* 舞台輪廓（紅框半透明） */
+    function toPx(ll){
+      var xm=(ll[1]-G.lng)*M_PER_DEG*Math.cos(G.lat*RAD);
+      var ym=(G.lat-ll[0])*M_PER_DEG;
+      return [S/2+xm/RANGE*S, S/2+ym/RANGE*S];
+    }
+    var pts=stageCornerLLs().map(toPx);
+    x.beginPath(); x.moveTo(pts[0][0],pts[0][1]);
+    for(var i=1;i<pts.length;i++) x.lineTo(pts[i][0],pts[i][1]);
+    x.closePath();
+    x.fillStyle='rgba(236,90,80,.45)'; x.fill();
+    x.strokeStyle='rgba(255,255,255,.9)'; x.lineWidth=5; x.stroke();
+    x.strokeStyle='#ff4a3c'; x.lineWidth=2.6; x.stroke();
+    /* 圖幅大、舞台小，另以紅圈與「舞台」標籤點明 */
+    x.strokeStyle='#ff4a3c'; x.lineWidth=2.4;
+    x.beginPath(); x.arc(S/2,S/2,15,0,Math.PI*2); x.stroke();
+    /* 中心十字 */    x.strokeStyle='rgba(255,255,255,.85)'; x.lineWidth=1.4;
+    x.beginPath(); x.moveTo(S/2-9,S/2); x.lineTo(S/2+9,S/2);
+    x.moveTo(S/2,S/2-9); x.lineTo(S/2,S/2+9); x.stroke();
+    /* 觀眾側（舞台前方＝local +y） */
+    var t0=state.rot*RAD, dvx=-Math.sin(t0), dvy=Math.cos(t0);
+    var ax=S/2+dvx*30, ay=S/2+dvy*30;
+    x.strokeStyle='#ffd166'; x.lineWidth=2; x.setLineDash([5,4]);
+    x.beginPath(); x.moveTo(S/2+dvx*19, S/2+dvy*19); x.lineTo(ax, ay); x.stroke();
+    x.setLineDash([]);
+    var ang=Math.atan2(dvy,dvx);
+    x.beginPath();
+    x.moveTo(ax+dvx*10, ay+dvy*10);
+    x.lineTo(ax-6*dvy, ay+6*dvx);
+    x.lineTo(ax+6*dvy, ay-6*dvx);
+    x.closePath(); x.fillStyle='#ffd166'; x.fill();
+    x.font='700 13px system-ui,"PingFang TC",sans-serif';
+    var fw=x.measureText('觀眾側').width;
+    var fx=S/2+dvx*62+8, fy=S/2+dvy*62-10;
+    x.fillStyle='rgba(10,16,24,.72)';
+    x.fillRect(fx-fw/2-5, fy-11, fw+10, 21);
+    x.fillStyle='#ffd166'; x.textAlign='center'; x.fillText('觀眾側', fx, fy+4);
+    x.textAlign='left';
+    /* 北箭 */
+    x.fillStyle='rgba(10,16,24,.62)'; x.beginPath(); x.arc(S-30,32,18,0,Math.PI*2); x.fill();
+    x.fillStyle='#fff'; x.beginPath();
+    x.moveTo(S-30,18); x.lineTo(S-23,38); x.lineTo(S-30,33); x.lineTo(S-37,38); x.closePath(); x.fill();
+    x.font='700 11px system-ui,sans-serif'; x.textAlign='center'; x.fillText('N', S-30, 54);
+    /* 比例尺 20 m */
+    var bar=20/RANGE*S;
+    x.fillStyle='rgba(0,0,0,.6)'; x.fillRect(10,S-54,bar+22,32);
+    x.strokeStyle='#fff'; x.lineWidth=3;
+    x.beginPath(); x.moveTo(18,S-28); x.lineTo(18+bar,S-28); x.stroke();
+    x.fillStyle='#fff'; x.font='600 13px system-ui,sans-serif'; x.textAlign='left';
+    x.fillText('20 m', 18, S-42);
+    x.textAlign='left';
+    /* 外框 */
+    x.strokeStyle='rgba(255,255,255,.35)'; x.lineWidth=1;
+    x.strokeRect(.5,.5,S-1,S-1);
+    _locCache[key]=c; cb(c);
+  }
+  for(var tx=tx0;tx<=tx1;tx++) for(var ty=ty0;ty<=ty1;ty++){
+    (function(tx,ty){
+      var o={tx:tx,ty:ty,img:null}; imgs.push(o); left++;
+      var img=new Image(); img.crossOrigin='anonymous';
+      img.onload=function(){ o.img=img; if(--left<=0) finish(); };
+      img.onerror=function(){ if(--left<=0) finish(); };
+      img.src=t.url.replace('{z}',Z).replace('{x}',((tx%N)+N)%N).replace('{y}',((ty%N)+N)%N);
+    })(tx,ty);
+  }
+  if(!left) finish();
+  setTimeout(finish, 4000);
+}
 function fetchAddr(silent){
   var G=hwGeoData(), btn=document.getElementById('hwGeoBtn');
   if(!btn) return;
@@ -2442,6 +2544,7 @@ function hwOpen(){
   renderHwGeo();
   document.getElementById('hwMask').classList.add('show');
   if(!state.site) setTimeout(function(){ if(!state.site && navigator.onLine) fetchAddr(true); },80);
+  if(hasStage()) setTimeout(function(){ hwLocCanvas(function(){}); },120);
 }
 function hwClose(){ document.getElementById('hwMask').classList.remove('show'); }
 on('hwBtn','click',hwOpen);
@@ -2459,7 +2562,7 @@ on('hwCopy','click',function(){
   } else { toast('此瀏覽器不支援自動複製', true); }
 });
 /* ---------- 清單文件版（白底，供列印／傳廠商）：PNG 與 PDF 共用 ---------- */
-function hwDocCanvas(){
+function hwDocCanvas(loc){
   var d=hwCalc(), L=hwRows(d);
   var W=1240, H=1754;                       /* A4 比例 1:1.414 */
   var c=document.createElement('canvas'); c.width=W; c.height=H;
@@ -2560,6 +2663,43 @@ function hwDocCanvas(){
     '共用邊只算一次；四板交會用四爪、兩板相接用兩爪、四外角用單爪。'
   ];
   notes.forEach(function(t){ x.fillText(t, M, y); y+=32; });
+  /* 位置小圖：100 m 見方、中心＝舞台中心、北朝上 */
+  if(loc){
+    y+=26;
+    var avail=H-78-y-40;
+    var LW=Math.max(230, Math.min(404, avail));
+    x.fillStyle='#33465c'; x.font='600 23px system-ui,"PingFang TC",sans-serif';
+    x.fillText('位置圖　100 × 100 m（北朝上 · 中心＝舞台中心）', M, y);
+    y+=14;
+    x.drawImage(loc, M, y, LW, LW);
+    x.strokeStyle='#b9c6d3'; x.lineWidth=1.2; x.strokeRect(M+.5, y+.5, LW, LW);
+    var TX=M+LW+38, TY=y+30;
+    x.fillStyle='#33465c'; x.font='600 21px system-ui,"PingFang TC",sans-serif';
+    x.fillText('圖例與定位', TX, TY);
+    var leg=[
+      ['#ff4a3c','紅框＝舞台 '+d.wcm+' × '+d.dcm+' cm（依實際擺向）'],
+      ['#ff4a3c','紅圈＝舞台所在（圖幅 100 m 中寬僅約 '+Math.max(6,Math.round(d.wcm/10000*loc.width))+' px）'],
+      ['#ffd166','黃箭＝觀眾側（舞台前方），依實際擺向'],
+      ['#ffffff','十字＝舞台中心，亦為本圖中心'],
+      ['#ffffff','N 朝上為正北；左下比例尺 20 m'],
+    ];
+    var ly=TY+34;
+    leg.forEach(function(o){
+      x.fillStyle=o[0]; x.fillRect(TX, ly-13, 16, 5);
+      x.fillStyle='#5a6f86'; x.font='400 21px system-ui,"PingFang TC",sans-serif';
+      x.fillText(o[1], TX+26, ly);
+      ly+=34;
+    });
+    ly+=8;
+    x.fillStyle='#33465c'; x.font='600 21px system-ui,"PingFang TC",sans-serif';
+    x.fillText('地點　'+(MT.site||'（未填）'), TX, ly); ly+=32;
+    x.fillStyle='#4a617a'; x.font='500 20px system-ui,"PingFang TC",sans-serif';
+    x.fillText('座標　'+GE.coord, TX, ly); ly+=30;
+    x.fillText('地圖　'+GE.short, TX, ly); ly+=30;
+    x.fillStyle='#7a8a9b'; x.font='400 19px system-ui,"PingFang TC",sans-serif';
+    x.fillText('（廠商可依此圖與連結確認位置、方位與進場動線）', TX, ly);
+    y+=LW+16;
+  }
   /* 頁尾 */
   x.fillStyle='#9aa7b5'; x.font='400 20px system-ui,sans-serif';
   x.textAlign='center'; x.fillText('本清單由舞台計算器產生 · 尺寸以現場放樣為準', W/2, H-46);
@@ -2608,14 +2748,20 @@ function hwPdfBlob(canvas){
 }
 on('hwPng','click',function(){
   if(!hasStage()){ toast('請先建立舞台'); return; }
-  hwDocCanvas().toBlob(function(b){
-    if(b){ hwDl(b,hwFileBase()+'.png'); toast('PNG 已下載'); }
-  },'image/png');
+  toast('準備位置圖…');
+  hwLocCanvas(function(loc){
+    hwDocCanvas(loc).toBlob(function(b){
+      if(b){ hwDl(b,hwFileBase()+'.png'); toast('PNG 已下載（含位置圖）'); }
+    },'image/png');
+  });
 });
 on('hwPdf','click',function(){
   if(!hasStage()){ toast('請先建立舞台'); return; }
-  hwDl(hwPdfBlob(hwDocCanvas()),hwFileBase()+'.pdf');
-  toast('PDF 已下載');
+  toast('準備位置圖…');
+  hwLocCanvas(function(loc){
+    hwDl(hwPdfBlob(hwDocCanvas(loc)),hwFileBase()+'.pdf');
+    toast('PDF 已下載（含位置圖）');
+  });
 });
 
 function openDn(){ document.getElementById('dnMask').classList.add('show'); }function closeDn(){ document.getElementById('dnMask').classList.remove('show'); }
