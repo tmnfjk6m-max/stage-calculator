@@ -170,6 +170,17 @@ input[type=range]{width:100%;accent-color:#f2b95e}
 .fbmask.show{display:grid}
 .hwbox{width:min(560px,94vw)!important}
 .hwhead{font-size:11.5px;color:#93a7bd;line-height:1.7;margin-bottom:10px}
+/* 基準線備註浮層 */
+.notepop{position:fixed;z-index:1200;width:236px;background:#0c1622;border:1px solid rgba(84,214,198,.55);
+  border-radius:10px;padding:10px;box-shadow:0 16px 44px rgba(0,0,0,.62);display:none}
+.notepop.show{display:block}
+.notepop .ntitle{font-size:11px;letter-spacing:1.5px;color:#7fe0d2;margin:0 0 7px}
+.notepop textarea{width:100%;height:66px;resize:none;background:#08111b;border:1px solid #22303f;border-radius:7px;
+  color:#e9f0fa;font-family:inherit;font-size:13px;line-height:1.5;padding:7px 8px;outline:none;box-sizing:border-box}
+.notepop textarea:focus{border-color:rgba(84,214,198,.6)}
+.notepop .nrow{display:flex;justify-content:flex-end;gap:6px;margin-top:8px}
+.notepop .nbtn{padding:5px 10px;font-size:12px}
+.notepop .nbtn.primary{background:rgba(84,214,198,.16);border-color:rgba(84,214,198,.6);color:#9ff3e6}
 .hwmeta{display:flex;gap:8px;margin:0 0 10px}
 .hwmeta input{flex:1;min-width:0;background:#0b141f;border:1px solid #22303f;border-radius:8px;
   color:#e9f0fa;padding:7px 9px;font-family:inherit;font-size:12px;outline:none}
@@ -472,6 +483,15 @@ input[type=range]{width:100%;accent-color:#f2b95e}
 
   <div class="dnzoom" id="dnZoom"><img id="dnZoomImg" alt="收款碼放大"></div>
 
+  <div class="notepop" id="notePop">
+    <div class="ntitle">基準線備註</div>
+    <textarea id="noteText" placeholder="輸入備註，例：此線對齊舞台後牆"></textarea>
+    <div class="nrow">
+      <button class="btn nbtn" id="noteDel">清除</button>
+      <button class="btn nbtn primary" id="noteOk">完成</button>
+    </div>
+  </div>
+
   <div class="fbmask" id="hwMask">
     <div class="fbbox hwbox">
       <h3>舞台硬件清單</h3>
@@ -538,7 +558,7 @@ if(window.__booted) return; window.__booted=true;
 
 var U=90, RAD=Math.PI/180, MERC=40075016.686, S_BASE=44/90, M_PER_DEG=MERC/360;
 /* 版本由 Git 產生：發版時以 V=n.n.n（或環境變數 APP_VER）傳入，手改只此一處 */
-var APP_VER=(typeof V!=='undefined' && V) ? V : 'v3.7.0', APP_DATE='2026-12-01';
+var APP_VER=(typeof V!=='undefined' && V) ? V : 'v3.8.0', APP_DATE='2026-12-01';
 (function(){
   var vt=document.getElementById('verTag');
   if(vt) vt.textContent=APP_VER+' · 地圖';
@@ -913,6 +933,7 @@ function drawGuides(chrome){
       ctx.lineWidth=3.4; ctx.strokeStyle='rgba(8,14,22,.9)';
       ctx.strokeText(txt,mx,my);
       ctx.fillStyle='#ffd08a'; ctx.fillText(txt,mx,my);
+      drawNote(g);
       ctx.restore(); return;
     }
     mx=Math.min(Math.max(C.x,14),VW-14); my=Math.min(Math.max(C.y,14),VH-14);
@@ -939,6 +960,7 @@ function drawGuides(chrome){
     ctx.lineWidth=3.4; ctx.strokeStyle='rgba(8,14,22,.9)';
     ctx.strokeText(txt, mx+11, my+1);
     ctx.fillStyle='#ffd08a'; ctx.fillText(txt, mx+11, my+1);
+    drawNote(g);
     ctx.restore();
   });
 }
@@ -1575,9 +1597,109 @@ function guideRotKnob(g){
   var C={x:p0.x+g.px*S, y:p0.y+g.py*S}, th=(g.ang||0)*RAD;
   return {x:C.x+Math.cos(th)*110, y:C.y+Math.sin(th)*110};
 }
+/* ---------- 基準線備註點 ---------- */
+function guideNotePt(g){                 /* 點沿線滑動：nt 為沿線位移（cm） */
+  if(typeof g.nt!=='number') g.nt=300;
+  if(g.dir==='h') return {x:p0.x+g.nt*S, y:p0.y+g.pos*S};
+  if(g.dir==='v') return {x:p0.x+g.pos*S, y:p0.y+g.nt*S};
+  var C={x:p0.x+g.px*S, y:p0.y+g.py*S}, th=(g.ang||0)*RAD;
+  return {x:C.x+Math.cos(th)*g.nt*S, y:C.y+Math.sin(th)*g.nt*S};
+}
+function drawNoteBox(P, text, sc){
+  sc=sc||1;
+  var pad=8*sc, fs=12.5*sc, lh=18*sc, maxW=204*sc;
+  ctx.font='500 '+fs+'px system-ui,"PingFang TC",sans-serif';
+  var lines=[];
+  String(text).split(/\n/).forEach(function(par){
+    var line='';
+    for(var i=0;i<par.length;i++){
+      var t=line+par[i];
+      if(ctx.measureText(t).width>maxW && line){ lines.push(line); line=par[i]; }
+      else line=t;
+    }
+    lines.push(line);
+  });
+  if(lines.length>8){ lines=lines.slice(0,8); lines[7]+='…'; }
+  var w=0;
+  lines.forEach(function(l){ w=Math.max(w, ctx.measureText(l).width); });
+  var bw=Math.ceil(w)+pad*2, bh=lines.length*lh+pad*2-2;
+  var bx=P.x+13*sc, by=P.y-bh-13*sc;              /* 預設擺在點右上 */
+  if(bx+bw>VW-8) bx=P.x-bw-13*sc;                 /* 右邊不夠 → 左上 */
+  if(by<8) by=P.y+15*sc;                          /* 上邊不夠 → 右下 */
+  if(bx<8) bx=8;
+  if(by+bh>VH-8) by=VH-8-bh;
+  ctx.save();
+  ctx.beginPath();
+  var r=8*sc;
+  ctx.moveTo(bx+r,by); ctx.lineTo(bx+bw-r,by); ctx.quadraticCurveTo(bx+bw,by,bx+bw,by+r);
+  ctx.lineTo(bx+bw,by+bh-r); ctx.quadraticCurveTo(bx+bw,by+bh,bx+bw-r,by+bh);
+  ctx.lineTo(bx+r,by+bh); ctx.quadraticCurveTo(bx,by+bh,bx,by+bh-r);
+  ctx.lineTo(bx,by+r); ctx.quadraticCurveTo(bx,by,bx+r,by);
+  ctx.closePath();
+  ctx.fillStyle='rgba(13,29,42,.97)'; ctx.fill();
+  ctx.strokeStyle='rgba(84,214,198,.9)'; ctx.lineWidth=1.3*sc; ctx.stroke();
+  /* 引線：點 → 框角 */
+  ctx.strokeStyle='rgba(84,214,198,.45)'; ctx.lineWidth=1*sc; ctx.setLineDash([3*sc,3*sc]);
+  ctx.beginPath(); ctx.moveTo(P.x,P.y); ctx.lineTo(bx+(bx>P.x?0:bw), by+bh/2); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle='#d8f7f2'; ctx.font='500 '+fs+'px system-ui,"PingFang TC",sans-serif';
+  ctx.textAlign='left'; ctx.textBaseline='middle';
+  lines.forEach(function(ln,i){ ctx.fillText(ln, bx+pad, by+pad+lh/2+i*lh); });
+  ctx.restore();
+}
+function drawNote(g){
+  var P=guideNotePt(g), hasTxt=!!(g.note && String(g.note).trim());
+  var sc=Math.max(1, Math.min(1.8, VW/1400));     /* 出圖放大時一併放大 */
+  ctx.save();
+  ctx.fillStyle='rgba(10,18,28,.92)';
+  ctx.strokeStyle=hasTxt? '#54d6c6' : 'rgba(84,214,198,.45)';
+  ctx.lineWidth=1.6*sc;
+  ctx.beginPath(); ctx.arc(P.x,P.y,6*sc,0,Math.PI*2); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle=hasTxt? '#9ff3e6' : 'rgba(159,243,230,.5)'; ctx.lineWidth=1.2*sc;
+  [-2.6,0,2.6].forEach(function(dy){
+    ctx.beginPath(); ctx.moveTo(P.x-2.6*sc,P.y+dy*sc); ctx.lineTo(P.x+2.6*sc,P.y+dy*sc); ctx.stroke();
+  });
+  if(hasTxt) drawNoteBox(P, g.note, sc);
+  ctx.restore();
+}
+var curNoteG=null;
+function openNote(g){
+  curNoteG=g;
+  var P=guideNotePt(g), r=wrapEl.getBoundingClientRect();
+  var el=document.getElementById('notePop');
+  document.getElementById('noteText').value=g.note||'';
+  el.classList.add('show');
+  var w=el.offsetWidth||236, h=el.offsetHeight||120;
+  var x=r.left+P.x+14, y=r.top+P.y-h-14;
+  if(x+w>window.innerWidth-8) x=r.left+P.x-w-14;   /* 右邊不足 → 左上 */
+  if(y<8) y=r.top+P.y+16;                          /* 上邊不足 → 右下 */
+  if(x<8) x=8;
+  if(x+w>window.innerWidth-8) x=window.innerWidth-8-w;
+  if(y+h>window.innerHeight-8) y=window.innerHeight-8-h;
+  el.style.left=Math.round(x)+'px'; el.style.top=Math.round(y)+'px';
+  setTimeout(function(){ var t=document.getElementById('noteText'); t.focus(); t.select(); },30);
+}
+function closeNote(save){
+  if(!curNoteG) return;
+  var el=document.getElementById('notePop');
+  if(save){
+    var v=document.getElementById('noteText').value.trim();
+    if((curNoteG.note||'')!==v){ pushHistory(); curNoteG.note=v; }
+  }
+  el.classList.remove('show'); curNoteG=null; render();
+}
+window.__notePts=function(){          /* 供自動化測試取備註點螢幕座標 */
+  var r=wrapEl.getBoundingClientRect();
+  return state.guides.map(function(g){
+    var P=guideNotePt(g);
+    return {id:g.id, dir:g.dir, x:r.left+P.x, y:r.top+P.y, note:g.note||'', nt:g.nt};
+  });
+};
 function hitGuide(p){
   for(var i=state.guides.length-1;i>=0;i--){
     var g=state.guides[i];
+    var NP=guideNotePt(g);
+    if(Math.hypot(p.x-NP.x,p.y-NP.y)<=14) return {g:g, part:'note'};
     if(g.dir==='a'){
       var K=guideRotKnob(g);
       if(Math.hypot(p.x-K.x,p.y-K.y)<=12) return {g:g, part:'rot'};
@@ -1616,6 +1738,7 @@ function boardAt(p){
 
 cv.addEventListener('pointerdown', function(e){
   if(!map) return;
+  if(curNoteG) closeNote(true);
   var p=evPt(e);
   if(pressTimer){ clearTimeout(pressTimer); pressTimer=null; }
   downInfo={x:p.x, y:p.y, t:Date.now()};
@@ -1634,6 +1757,7 @@ cv.addEventListener('pointerdown', function(e){
     pushHistory();
     selGuide=gh.g;
     if(gh.part==='rot'){ drag={kind:'guideRot', g:gh.g}; }
+    else if(gh.part==='note'){ drag={kind:'guideNote', g:gh.g, moved:0}; }
     else { drag={kind:'guide', g:gh.g, part:gh.part, lastLocal:screenToLocal(p.x,p.y)}; }
     cv.setPointerCapture(e.pointerId); return;
   }
@@ -1736,6 +1860,20 @@ cv.addEventListener('pointermove', function(e){
     drag.g.ang=Math.round(normDeg(a0)*10)/10;
     draw(); return;
   }
+  if(drag.kind==='guideNote'){
+    var gN=drag.g, PN=guideNotePt(gN);
+    var dd=Math.hypot(p.x-PN.x,p.y-PN.y);
+    if(dd>drag.moved) drag.moved=dd;
+    var nt;
+    if(gN.dir==='h') nt=(p.x-p0.x)/S;
+    else if(gN.dir==='v') nt=(p.y-p0.y)/S;
+    else {
+      var CN={x:p0.x+gN.px*S, y:p0.y+gN.py*S}, thN=(gN.ang||0)*RAD;
+      nt=((p.x-CN.x)*Math.cos(thN)+(p.y-CN.y)*Math.sin(thN))/S;
+    }
+    gN.nt=Math.round(nt);
+    draw(); return;
+  }
   if(drag.kind==='guide'){
     var l=screenToLocal(p.x,p.y);
     if(drag.g.dir==='a'){                 /* 斜線：拖線即整條平移 */
@@ -1797,12 +1935,19 @@ cv.addEventListener('pointerup', function(e){
   var pu=evPt(e);
   /* 自管雙擊刪線：須「短按且幾乎未動」的兩次才成立，長按拖曳一律不刪 */
   var isTap = downInfo && (Date.now()-downInfo.t)<400 && Math.hypot(pu.x-downInfo.x, pu.y-downInfo.y)<6;
+  if(isTap && drag && drag.kind==='guideNote'){
+    openNote(drag.g); drag=null; render(); return;
+  }
+  if(drag && drag.kind==='guideNote'){
+    render(); drag=null; return;                  /* 拖動過：只移動點，不開框 */
+  }
   if(isTap && drag && drag.kind==='guide'){
     var nowT=Date.now();
     if(nowT-lastTap.t<420 && Math.hypot(pu.x-lastTap.x, pu.y-lastTap.y)<10){
       var victim=drag.g;
       pushHistory();
       state.guides=state.guides.filter(function(x){return x!==victim;});
+      if(curNoteG===victim) closeNote(false);
       if(selGuide===victim) selGuide=null;
       drag=null; lastTap={t:0,x:0,y:0}; render(); toast('已刪除基準線'); return;
     }
@@ -2253,6 +2398,8 @@ function hwOpen(){
 }
 function hwClose(){ document.getElementById('hwMask').classList.remove('show'); }
 on('hwBtn','click',hwOpen);
+on('noteOk','click',function(){ closeNote(true); });
+on('noteDel','click',function(){ document.getElementById('noteText').value=''; closeNote(true); });
 on('hwName','input',function(e){ state.name=e.target.value; });
 on('hwSite','input',function(e){ state.site=e.target.value; });
 on('hwClose','click',hwClose);
@@ -2427,7 +2574,7 @@ document.querySelectorAll('.dacc').forEach(function(b){
     } else { toast('此瀏覽器不支援自動複製，請手動選取', true); }
   });
 });
-window.addEventListener('keydown', function(e){ if(e.key==='Escape') closeDn(); });
+window.addEventListener('keydown', function(e){ if(e.key==='Escape'){ closeDn(); closeNote(false); } });
 /* 收款碼放大 */
 document.querySelectorAll('.payqr').forEach(function(img){
   img.addEventListener('click', function(){
